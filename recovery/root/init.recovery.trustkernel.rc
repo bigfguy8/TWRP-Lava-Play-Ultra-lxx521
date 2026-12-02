@@ -1,0 +1,41 @@
+on init
+    mkdir /vendor 0755 root root
+    mkdir /mnt/vendor 0755 root root
+    mkdir /mnt/vendor/persist 0770 system system
+    mkdir /mnt/vendor/protect_f 0770 system system
+    mkdir /tmp/vendor/t6 0770 system system
+    mkdir /tmp/vendor/t6/fs 0770 system system
+    mkdir /tmp/vendor/t6/app 0770 system system
+    mkdir /tmp/vendor/t6/log 0770 system system
+
+service teed /vendor/bin/teed \
+    --tzdev /dev/tkcore_admin \
+    --datapath /tmp/vendor/t6/fs \
+    --sptapath /tmp/vendor/t6/app \
+    --systapath /vendor/app/t6 \
+    --rpmbdev /dev/rpmb0 \
+    --prot /mnt/vendor/persist/t6 \
+    --prot /mnt/vendor/protect_f/tee \
+    --prebuilt /vendor/app/t6/data \
+    --logpath /tmp/vendor/t6/log/tkcore.log \
+    --proprefix vendor.trustkernel
+    class core
+    user system
+    group system
+    capabilities SYS_RAWIO
+    disabled
+
+service vendor.keymint-3-0-trustkernel /vendor/bin/hw/android.hardware.security.keymint@3.0-service.trustkernel
+    class early_hal
+    user system
+    group system
+    disabled
+
+service vendor.gatekeeper /vendor/bin/hw/android.hardware.gatekeeper-service.trustkernel
+    class hal
+    user system
+    group system
+    disabled
+
+on property:init.svc.teed=running
+    setprop vendor.trustkernel.ready true

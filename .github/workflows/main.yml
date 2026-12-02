@@ -344,6 +344,16 @@ jobs:
             echo "TEE ACTIVATION: init.recovery replaced."
           fi
 
+          # LXX521 decryption upgrade: install prepdecrypt.sh + init.recovery.trustkernel.rc
+          # so TEE services come up BEFORE Decrypt_Data()
+          if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
+            install -d $RAMDISK/system/bin
+            install -m 0755 ${{ github.workspace }}/recovery/root/system/bin/prepdecrypt.sh $RAMDISK/system/bin/prepdecrypt.sh
+            install -m 0644 ${{ github.workspace }}/recovery/root/init.recovery.trustkernel.rc $RAMDISK/init.recovery.trustkernel.rc
+            echo "Decryption: prepdecrypt.sh + init.recovery.trustkernel.rc installed"
+          fi
+
+
       - name: Repack CPIO
         run: |
           cd /tmp/ramdisk_root

@@ -63,3 +63,36 @@ The build is driven by `.github/workflows/main.yml` with the following options:
 # Flash vendor_boot partition (TWRP is flashed to vendor_boot)
 python mtk.py w vendor_boot_a twrp_lxx521_<VERSION>.img
 python mtk.py reset
+
+---
+
+## FBE Decryption (v3.2+)
+
+When `enable_tee=true`, the build now injects `prepdecrypt.sh` and
+`init.recovery.trustkernel.rc` into the recovery ramdisk. On boot,
+TWRP runs `prepdecrypt.sh` before `Decrypt_Data()` — mounting the
+stock vendor partition and starting the TrustKernel TEE stack
+(teed → KeyMint 3.0 → Gatekeeper) so file-based encryption can
+access the keystore.
+
+**Flash:**
+```bash
+# Active slot _a
+fastboot flash vendor_boot_a twrp_lxx521_<VERSION>.img
+fastboot reboot recovery
+
+# Active slot _b
+fastboot flash vendor_boot_b twrp_lxx521_<VERSION>.img
+fastboot reboot recovery
+```
+
+**Verify from TWRP ADB shell:**
+```
+getprop | grep trustkernel    # vendor.trustkernel.ready=true
+getprop | grep teed           # init.svc.teed=running
+getprop | grep keymint       # init.svc.vendor.keymint-...=running
+getprop | grep gatekeeper    # init.svc.vendor.gatekeeper=running
+```
+
+TWRP UI: Install → Select Storage → Internal Storage should show
+real GB, not 0 MB.
