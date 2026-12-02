@@ -3,7 +3,7 @@
 **Unofficial TWRP recovery for the Lava Play Ultra 5G (LXX521), powered by MediaTek MT6878 (Dimensity 7300) and Android 15.**
 
 <a href="https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml">
-  <img src="https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml/badge.svg" alt="Build Status">
+ <img src="https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml/badge.svg" alt="Build Status">
 </a>
 
 ---
@@ -88,10 +88,10 @@ fastboot reboot recovery
 
 **Verify from TWRP ADB shell:**
 ```
-getprop | grep trustkernel    # vendor.trustkernel.ready=true
-getprop | grep teed           # init.svc.teed=running
-getprop | grep keymint       # init.svc.vendor.keymint-...=running
-getprop | grep gatekeeper    # init.svc.vendor.gatekeeper=running
+getprop | grep trustkernel # vendor.trustkernel.ready=true
+getprop | grep teed # init.svc.teed=running
+getprop | grep keymint # init.svc.vendor.keymint-...=running
+getprop | grep gatekeeper # init.svc.vendor.gatekeeper=running
 ```
 
 TWRP UI: Install → Select Storage → Internal Storage should show
