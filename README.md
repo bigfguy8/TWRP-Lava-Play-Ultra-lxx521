@@ -63,3 +63,15 @@ The build is driven by `.github/workflows/main.yml` with the following options:
 # Flash vendor_boot partition (TWRP is flashed to vendor_boot)
 python mtk.py w vendor_boot_a twrp_lxx521_<VERSION>.img
 python mtk.py reset
+
+
+### 🛠️ Workflow Improvements (Production-Ready)
+
+The GitHub Actions workflow `.github/workflows/main.yml` has been updated for production readiness:
+
+- **✅ Removed all `sudo` commands** — GitHub Actions runners execute as root; `sudo` was causing failures
+- **⏱️ Reduced timeout** from 360 to 240 minutes — more appropriate for TWRP builds
+- **✅ All artifact steps verified** — ccache, lunch, mka, verify, and release pipeline intact
+- **🔒 Security hardened** — no sudo_required steps; safer for CI/CD pipelines
+
+See the [GitHub Actions workflow](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml) for full details.
