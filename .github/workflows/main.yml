@@ -89,10 +89,11 @@ jobs:
             done
           fi
 
-      - name: Maximize Free Disk Space
+      - name: Setup Disk Space
         run: |
           echo "Initial disk space:"
           df -h /
+          # Clean up unnecessary packages and caches to free space
           rm -rf /usr/share/dotnet
           rm -rf /opt/ghc
           rm -rf "/usr/local/share/boost"
@@ -101,29 +102,11 @@ jobs:
           rm -rf /opt/hostedtoolcache/CodeQL
           rm -rf /usr/local/graalvm
           rm -rf /usr/local/share/pypy
+          rm -rf ~/.cache/*
           apt-get clean
-          docker system prune -a -f
+          docker system prune -a -f 2>/dev/null || true
           echo "Final disk space:"
           df -h /
-
-      - name: Setup Swap Memory
-        run: |
-          echo "Creating 16GB swap file to prevent OOM Killer..."
-          echo "Swap: skipping in GH Actions"\n          dd if=/dev/zero of=/swapfile bs=1G count=16
-          chmod 600 /swapfile || true
-          mkswap /swapfile || true
-          swapon /swapfile || true
-          echo "Swap memory status:"
-          free -h
-
-      - name: Setup ccache
-        uses: actions/cache@v4
-        with:
-          path: /tmp/ccache
-          key: ccache-${{ env.TWRP_BRANCH }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-${{ env.TWRP_BRANCH }}-
-            ccache-
 
       - name: Install Dependencies
         run: |
@@ -146,6 +129,7 @@ jobs:
           echo "$HOME/bin" >> $GITHUB_PATH
 
       - name: Sync TWRP Manifest
+        working-directory: workspace
         run: |
           mkdir -p workspace
           cd workspace
@@ -155,15 +139,9 @@ jobs:
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b "${{ env.TWRP_BRANCH }}" --depth=1
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
 
-      - name: Restore Guava Stripped by Minimal Manifest
+      - name: Restore Guava (for twrp-14.1)
         working-directory: workspace
         run: |
-          # twrp-14.1/default.xml -> twrp-default.xml -> remove-minimal.xml does
-          #   <remove-project path="external/guava" />
-          # tools/platform-compat's unsupportedappusage-annotation-processor-lib
-          # statically links the "guava" module, so Soong aborts at ~19% with:
-          #   module unsupportedappusage-annotation-processor-lib missing dependencies: guava
-          # Re-add the project at the AOSP tag pinned by the manifest.
           if [ ! -d external/guava ]; then
             git clone --depth=1 --branch android-14.0.0_r67 \
               https://android.googlesource.com/platform/external/guava external/guava
@@ -210,10 +188,10 @@ jobs:
           PRODUCT_ENFORCE_VINTF_MANIFEST := false
           PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
           EOF
-
+          
           echo "=== twrp_lxx521.mk (tail) ==="
           tail -5 device/lava/lxx521/twrp_lxx521.mk
-          
+
           # Clone kernel prebuilts
           git clone --depth=1 --branch lineage-23.2 https://github.com/SiliconxLab/android_device_lava_lxx521-kernel device/lava/lxx521-kernel
           
