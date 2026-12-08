@@ -91,15 +91,24 @@ jobs:
 
       - name: Setup Disk Space
         run: |
-          echo "Initial disk space:"
+          echo "=== DISK SPACE DIAGNOSTICS (BEFORE CLEANUP) ==="
           df -h /
-          # Clean up unnecessary packages and caches to free space
-          rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost" "$AGENT_TOOLSDIRECTORY" /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/graalvm /usr/local/share/pypy
+          df -i /
+          echo "HOME path: $HOME"
+          # Report major directory sizes (ignore errors for non-existent paths)
+          du -sh /usr/share/dotnet 2>/dev/null && du -sh /opt/ghc 2>/dev/null && du -sh "/usr/local/share/boost" 2>/dev/null && du -sh "$AGENT_TOOLSDIRECTORY" 2>/dev/null && du -sh /usr/local/lib/android 2>/dev/null && du -sh /opt/hostedtoolcache/CodeQL 2>/dev/null && du -sh /usr/local/graalvm 2>/dev/null && du -sh /usr/local/share/pypy 2>/dev/null && du -sh "$HOME/.cache" 2>/dev/null || true
+          echo "=== RUNNING SAFE CLEANUP ==="
+          # Safely remove disposable runner caches (idempotent - safe if absent)
           rm -rf "$HOME/.cache" 2>/dev/null || true
-          apt-get clean
+          rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost" "$AGENT_TOOLSDIRECTORY" /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/graalvm /usr/local/share/pypy 2>/dev/null || true
+          # Clean package manager cache
+          apt-get clean 2>/dev/null || true
+          # Prune docker (gracefully handled if Docker not present)
           docker system prune -a -f 2>/dev/null || true
-          echo "Final disk space:"
+          echo "=== DISK SPACE DIAGNOSTICS (AFTER CLEANUP) ==="
           df -h /
+          df -i /
+          echo "=== CLEANUP COMPLETE ==="
 
       - name: Install Dependencies
         run: |
