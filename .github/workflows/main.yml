@@ -115,12 +115,15 @@ jobs:
           echo "=== INSTALL DEPENDENCIES DIAGNOSTICS ==="
           echo "Disk space before apt:"
           df -h /
+          # Clear stale apt/dpkg locks from runner setup processes (exit code 100 = lock failure)
+          rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock 2>/dev/null || true
+          dpkg --configure -a 2>/dev/null || true
           echo " apt-get clean (fresh package lists)"
           apt-get clean 2>/dev/null || true
           echo "=== RUNNING apt-get update ==="
-          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get update
           echo "=== apt-get install packages ==="
-          apt-get install -y \
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
             cpio libarchive-tools lz4 python3 python3-pip \
             gawk flex bison build-essential ccache curl git git-lfs \
             gnupg gperf lib32ncurses5-dev lib32z1-dev libffi-dev \
