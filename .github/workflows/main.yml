@@ -94,15 +94,8 @@ jobs:
           echo "Initial disk space:"
           df -h /
           # Clean up unnecessary packages and caches to free space
-          rm -rf /usr/share/dotnet
-          rm -rf /opt/ghc
-          rm -rf "/usr/local/share/boost"
-          rm -rf "$AGENT_TOOLSDIRECTORY"
-          rm -rf /usr/local/lib/android
-          rm -rf /opt/hostedtoolcache/CodeQL
-          rm -rf /usr/local/graalvm
-          rm -rf /usr/local/share/pypy
-          rm -rf ~/.cache/*
+          rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost" "$AGENT_TOOLSDIRECTORY" /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/graalvm /usr/local/share/pypy
+          rm -rf "$HOME/.cache" 2>/dev/null || true
           apt-get clean
           docker system prune -a -f 2>/dev/null || true
           echo "Final disk space:"
