@@ -148,7 +148,6 @@ jobs:
           echo "$HOME/bin" >> $GITHUB_PATH
 
       - name: Sync TWRP Manifest
-        working-directory: workspace
         run: |
           mkdir -p workspace
           cd workspace
