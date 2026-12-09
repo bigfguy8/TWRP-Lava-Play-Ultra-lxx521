@@ -358,8 +358,6 @@ jobs:
           sync
 
           echo "=== vendor_boot.img SIZE VERIFICATION ==="
-
-          echo "=== vendor_boot.img SIZE VERIFICATION ==="
           VENDOR_BOOT_IMG=$(find workspace/out/target/product/lxx521 -name "vendor_boot.img" -type f | head -1)
           if [ -z "$VENDOR_BOOT_IMG" ]; then
             echo "::error::vendor_boot.img not found"
