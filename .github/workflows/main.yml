@@ -50,11 +50,10 @@ permissions:
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 6G
-  _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
-  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
-  GOMEMLIMIT: "6GiB"
-  GOMAXPROCS: "2"
+  CCACHE_MAXSIZE: 4G
+  _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
+  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx2g"
+  GOMEMLIMIT: "3GiB"
   GOGC: "50"
 
 jobs:
@@ -292,16 +291,23 @@ jobs:
           ls -lh out/target/product/lxx521/kernel
           echo "Device tree and kernel prebuilts ready"
 
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ env.TWRP_BRANCH }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.TWRP_BRANCH }}-
+
       - name: Build TWRP
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 6G
+          CCACHE_MAXSIZE: 4G
           USE_CCACHE: 1
-          GOMEMLIMIT: "6GiB"
-          GOMAXPROCS: "2"
+          GOMEMLIMIT: "3GiB"
           GOGC: "50"
-          _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
+          _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
         run: |
           set -x
           export ALLOW_MISSING_DEPENDENCIES=true
