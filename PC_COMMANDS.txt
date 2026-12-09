@@ -1,0 +1,187 @@
+# ============================================================
+# PC COMMANDS FOR LXX521 SMOOTHROM v2.1
+# Run these commands from your PC terminal (PowerShell, Terminal, Command Prompt)
+# ============================================================
+
+# ============================================================
+# PULL ALL PACKAGES FROM PHONE TO PC
+# ============================================================
+
+# Pull Full ROM (45 MB) - 7 partitions + system mods
+adb pull /sdcard/LXX521_SmoothROM_20261202_fixed_v21.zip ~/LXX521_SmoothROM_20261202_fixed_v21.zip
+
+# Pull Universal OTA-Safe (12 KB) - OTA-independent, no partitions
+adb pull /sdcard/LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip ~/LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip
+
+# Pull Root Module (13 KB) - Magisk/KernelSU module
+adb pull /sdcard/LXX521_SmoothROM_20261202_v21_root_module.zip ~/LXX521_SmoothROM_20261202_v21_root_module.zip
+
+# Pull Stock Rollback (45 MB) - Emergency rollback
+adb pull /sdcard/LXX521_Stock_Rollback_20261202.zip ~/LXX521_Stock_Rollback_20261202.zip
+
+# Pull All-in-One ZIP (45 MB) - Auto-detects KSU/Magisk/Recovery
+adb pull /sdcard/LXX521_SmoothROM_20261202_v21_all_in_one.zip ~/LXX521_SmoothROM_20261202_v21_all_in_one.zip
+
+# Pull RELEASE_NOTES.md
+adb pull /sdcard/lxx521_custom_rom/RELEASE_NOTES.md ~/RELEASE_NOTES.md
+
+# ============================================================
+# VERIFY ALL CHECKSUMS ON PC
+# ============================================================
+
+cd ~
+sha256sum LXX521_SmoothROM_20261202_fixed_v21.zip \
+          LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip \
+          LXX521_SmoothROM_20261202_v21_root_module.zip \
+          LXX521_Stock_Rollback_20261202.zip \
+          LXX521_SmoothROM_20261202_v21_all_in_one.zip
+
+# ============================================================
+# EXPECTED SHA-256 CHECKSUMS
+# ============================================================
+
+# LXX521_SmoothROM_20261202_fixed_v21.zip
+# 3d1f259d837d217d56adff73412b1a7a980add29e232c630c56e6b614b3d0127
+
+# LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip
+# 1e95cd5b3744a4b81b7f64ee1678ac1b112005e73648883e6b6ac0d761fd112e
+
+# LXX521_SmoothROM_20261202_v21_root_module.zip
+# 022afd11e056c1ddc689ec1a8f6706f3eb1af9360e38f01492ef7cf06b2a0fdd
+
+# LXX521_Stock_Rollback_20261202.zip
+# 584c107eca9b5502b4938e4041916e950bc7564c0081cfcad463302f868fbf53
+
+# LXX521_SmoothROM_20261202_v21_all_in_one.zip
+# 4b6fec71843a22a3708dc6b832e5bba481de16b482eb93f7eded5e5ab5c61532
+
+
+# ============================================================
+# FLASH INSTRUCTIONS
+# ============================================================
+
+# ----------------------------------------------------------
+# FULL ROM (fixed_v21.zip) - 45 MB
+# Flashes 7 partitions + system mods to both slots
+# ----------------------------------------------------------
+# TWRP:
+#   Boot TWRP -> Install -> LXX521_SmoothROM_20261202_fixed_v21.zip -> Swipe -> Reboot
+
+# adb sideload
+# adb sideload LXX521_SmoothROM_20261202_fixed_v21.zip
+
+
+# ============================================================
+# UNIVERSAL OTA-SAFE (Recommended for OTA updates)
+# ----------------------------------------------------------
+# No partition images - safe for any LXX521 firmware
+# Preserves Magisk/KernelSU root, bootloader state
+# ----------------------------------------------------------
+# TWRP:
+#   Boot TWRP -> Install -> LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip -> Swipe -> Reboot
+
+# adb sideload
+# adb sideload LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip
+
+
+# ============================================================
+# ROOT MODULE (Magisk/KernelSU)
+# ----------------------------------------------------------
+# Auto-applies on boot, survives OTA updates
+# ----------------------------------------------------------
+# Magisk App -> Modules -> Install from storage -> LXX521_SmoothROM_20261202_v21_root_module.zip
+
+
+# ============================================================
+# EMERGENCY ROLLBACK
+# ----------------------------------------------------------
+# TWRP:
+#   Boot TWRP -> Install -> LXX521_Stock_Rollback_20261202.zip -> Swipe -> Reboot
+
+# Fastboot (from stock images in /sdcard/lxx521_device_tree/)
+# fastboot flash boot boot.img
+# fastboot flash init_boot init_boot.img
+# fastboot flash vendor_boot vendor_boot.img
+# fastboot flash dtbo dtbo.img
+# fastboot flash vbmeta vbmeta.img
+# fastboot flash vbmeta_system vbmeta_system.img
+# fastboot flash vbmeta_vendor vbmeta_vendor.img
+
+
+# ============================================================
+# POST-FLASH VERIFICATION
+# ============================================================
+# Verify scripts installed
+adb shell "ls -la /system/bin/debloat.sh /system/bin/ram_management.sh /system/bin/restore_bloat.sh /system/etc/init.d/99-battery-optimize"
+
+# Verify overlay APK
+adb shell "ls -la /system/product/overlay/LiquidGlassSystemUIOverlay.apk"
+
+# Verify SELinux context
+adb shell "ls -Z /system/product/overlay/LiquidGlassSystemUIOverlay.apk"
+# Should show: u:object_r:system_file:s0
+
+# Verify ZRAM active
+adb shell "cat /proc/swaps | grep zram"
+# Should show: /dev/block/zram0  partition  4194304  0  32767
+
+# Run debloat manually
+adb shell "/system/bin/debloat.sh"
+
+# Run RAM management
+adb shell "/system/bin/ram_management.sh"
+
+# Run battery optimization
+adb shell "/system/etc/init.d/99-battery-optimize"
+
+
+# ============================================================
+# ROLLBACK INSTRUCTIONS
+# ============================================================
+# TWRP:
+#   Install -> LXX521_Stock_Rollback_20261202.zip -> Swipe -> Reboot
+
+# Fastboot (from stock images in /sdcard/lxx521_device_tree/):
+# fastboot flash boot boot.img
+# fastboot flash init_boot init_boot.img
+# fastboot flash vendor_boot vendor_boot.img
+# fastboot flash dtbo dtbo.img
+# fastboot flash vbmeta vbmeta.img
+# fastboot flash vbmeta_system vbmeta_system.img
+# fastboot flash vbmeta_vendor vbmeta_vendor.img
+
+# ============================================================
+# SHA-256 CHECKSUMS FOR VERIFICATION
+# ============================================================
+# LXX521_SmoothROM_20261202_fixed_v21.zip
+# 3d1f259d837d217d56adff73412b1a7a980add29e232c630c56e6b614b3d0127
+
+# LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip
+# 1e95cd5b3744a4b81b7f64ee1678ac1b112005e73648883e6b6ac0d761fd112e
+
+# LXX521_SmoothROM_20261202_v21_root_module.zip
+# 022afd11e056c1ddc689ec1a8f6706f3eb1af9360e38f01492ef7cf06b2a0fdd
+
+# LXX521_Stock_Rollback_20261202.zip
+# 584c107eca9b5502b4938e4041916e950bc7564c0081cfcad463302f868fbf53
+
+# LXX521_SmoothROM_20261202_v21_all_in_one.zip
+# 4b6fec71843a22a3708dc6b832e5bba481de16b482eb93f7eded5e5ab5c61532
+
+# ============================================================
+# PACKAGE SUMMARY
+# ============================================================
+# LXX521_SmoothROM_20261202_fixed_v21.zip          45 MB  Full ROM (7 partitions + mods)
+# LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip  12 KB  OTA-independent (no partitions)
+# LXX521_SmoothROM_20261202_v21_root_module.zip    13 KB  Magisk/KernelSU module
+# LXX521_Stock_Rollback_20261202.zip               45 MB  Emergency rollback
+# LXX521_SmoothROM_20261202_v21_all_in_one.zip     45 MB  All-in-One (auto-detects KSU/Magisk/Recovery)
+# RELEASE_NOTES.md                                 -     Documentation
+
+# ============================================================
+# SUPPORT
+# ============================================================
+# GitHub: https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521
+# KernelSU: https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521-KernelSU
+# Device: Lava Play Ultra 5G (LXX521 / MT6878)
+# Android: 14 (API 34)

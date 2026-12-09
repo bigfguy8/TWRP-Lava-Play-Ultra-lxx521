@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="smoothrom_frosted_light">#B8FFFFFF</color>
+    <color name="smoothrom_frosted_dark">#B8000000</color>
+    <color name="smoothrom_glass_light">#78FFFFFF</color>
+    <color name="smoothrom_glass_dark">#78000000</color>
+    <color name="smoothrom_glass_stroke_light">#26FFFFFF</color>
+    <color name="smoothrom_glass_stroke_dark">#26FFFFFF</color>
+    <color name="smoothrom_glass_ripple_light">#14FFFFFF</color>
+    <color name="smoothrom_glass_ripple_dark">#14FFFFFF</color>
+    <color name="smoothrom_frosted_ultra_light">#40FFFFFF</color>
+    <color name="smoothrom_frosted_ultra_dark">#40000000</color>
+    <color name="smoothrom_glass_tint_light">#10FFFFFF</color>
+    <color name="smoothrom_glass_tint_dark">#10000000</color>
+    <color name="smoothrom_glass_shadow">#14000000</color>
+</resources>

@@ -1,0 +1,123 @@
+# =====================================================================
+# LXX521 SmoothROM v2.1.1 — build_zip.ps1 (Windows PowerShell 5.1+)
+# Builds flashable/module ZIPs with FORWARD-SLASH entry names
+# (Compress-Archive in PS 5.1 writes backslash entries that break
+# device-side unzip — this script writes entries manually via
+# System.IO.Compression.ZipArchive to guarantee '/' separators).
+#
+# Outputs (workspace root):
+#   LXX521_SmoothROM_20261202_v21_root_module.zip
+#   LXX521_SmoothROM_20261202_v21_all_in_one.zip
+#   docs/CHECKSUMS.txt (regenerated, all 5 packages)
+# =====================================================================
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ModuleSrc  = Join-Path $Root 'root_module_v21'
+$AllInOneSrc = Join-Path $Root 'LXX521_SmoothROM_20261202_v21_all_in_one_source'
+$ImgDir     = Join-Path $Root 'device_tree'
+$OutRoot    = $Root
+
+function New-ZipFromFiles {
+    param(
+        [Parameter(Mandatory)] [string] $ZipPath,
+        # Array of hashtables: @{ Src = <absolute file path>; Entry = <zip entry name with forward slashes> }
+        [Parameter(Mandatory)] [object[]] $Entries
+    )
+    if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
+    $fs = [System.IO.File]::Open($ZipPath, [System.IO.FileMode]::CreateNew)
+    try {
+        $zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($e in $Entries) {
+                $entry = $zip.CreateEntry($e.Entry, [System.IO.Compression.CompressionLevel]::Optimal)
+                $bytes = [System.IO.File]::ReadAllBytes($e.Src)
+                $es = $entry.Open()
+                $es.Write($bytes, 0, $bytes.Length)
+                $es.Close()
+            }
+        } finally { $zip.Dispose() }
+    } finally { $fs.Dispose() }
+    Write-Host "Built: $ZipPath ($((Get-Item $ZipPath).Length) bytes)"
+}
+
+function Add-Tree {
+    param([string] $Dir, [string] $Prefix, [object[]] $List)
+    Get-ChildItem -Path $Dir -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($Dir.Length).TrimStart('\', '/')
+        $entryName = ($Prefix.TrimEnd('/') + '/' + ($rel -replace '\\', '/')).TrimStart('/')
+        $List += @{ Src = $_.FullName; Entry = $entryName }
+    }
+    return $List
+}
+
+# ---------------------------------------------------------------------
+# 1) root_module.zip — full module tree at zip root
+# ---------------------------------------------------------------------
+$moduleEntries = @()
+$moduleEntries = Add-Tree -Dir $ModuleSrc -Prefix '' -List $moduleEntries
+$moduleZip = Join-Path $OutRoot 'LXX521_SmoothROM_20261202_v21_root_module.zip'
+New-ZipFromFiles -ZipPath $moduleZip -Entries $moduleEntries
+
+# ---------------------------------------------------------------------
+# 2) all_in_one.zip — META-INF (installer) + module/ payload + 7 imgs + docs
+# ---------------------------------------------------------------------
+$aioEntries = @()
+# installer
+$aioEntries = Add-Tree -Dir (Join-Path $AllInOneSrc 'META-INF') -Prefix 'META-INF' -List $aioEntries
+# docs from all_in_one_source
+$docsDir = Join-Path $AllInOneSrc 'docs'
+if (Test-Path $docsDir) { $aioEntries = Add-Tree -Dir $docsDir -Prefix 'docs' -List $aioEntries }
+$manFile = Join-Path $AllInOneSrc 'MANIFEST_all_in_one.txt'
+if (Test-Path $manFile) { $aioEntries += @{ Src = $manFile; Entry = 'MANIFEST_all_in_one.txt' } }
+# module payload (module tree minus its own META-INF)
+$modulePayload = @()
+$modulePayload = Add-Tree -Dir $ModuleSrc -Prefix '' -List $modulePayload
+foreach ($e in $modulePayload) {
+    if ($e.Entry -notlike 'META-INF/*') {
+        $aioEntries += @{ Src = $e.Src; Entry = 'module/' + $e.Entry }
+    }
+}
+# partition images (firmware-matched SW_V13 set)
+$imgNames = @('boot.img','init_boot.img','vendor_boot.img','dtbo.img','vbmeta.img','vbmeta_system.img','vbmeta_vendor.img')
+foreach ($img in $imgNames) {
+    $p = Join-Path $ImgDir $img
+    if (Test-Path $p) { $aioEntries += @{ Src = $p; Entry = $img } }
+    else { Write-Warning "missing image: $img (all_in_one will skip it at flash time)" }
+}
+$aioZip = Join-Path $OutRoot 'LXX521_SmoothROM_20261202_v21_all_in_one.zip'
+New-ZipFromFiles -ZipPath $aioZip -Entries $aioEntries
+
+# ---------------------------------------------------------------------
+# 3) Regenerate checksums for all 5 packages
+# ---------------------------------------------------------------------
+$hashFiles = @(
+    'LXX521_SmoothROM_20261202_fixed_v21.zip',
+    'LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip',
+    'LXX521_SmoothROM_20261202_v21_root_module.zip',
+    'LXX521_Stock_Rollback_20261202.zip',
+    'LXX521_SmoothROM_20261202_v21_all_in_one.zip'
+)
+$lines = @('# LXX521 SmoothROM v2.1.1 checksums - regenerated by build_zip.ps1',
+           '# Format: <hash>  <filename>', '')
+foreach ($f in $hashFiles) {
+    $p = Join-Path $OutRoot $f
+    if (Test-Path $p) {
+        $h = (Get-FileHash -Path $p -Algorithm SHA256).Hash.ToLower()
+        $lines += "$h  $f"
+    } else {
+        $lines += "<MISSING>  $f"
+    }
+}
+$checksPaths = @(
+    (Join-Path $OutRoot 'CHECKSUMS.txt'),
+    (Join-Path $AllInOneSrc 'docs\CHECKSUMS.txt')
+)
+foreach ($checksPath in $checksPaths) {
+    $lines | Set-Content -Path $checksPath -Encoding ASCII
+}
+Write-Host ""
+Write-Host "=== CHECKSUMS written to: $($checksPaths -join ' ; ') ==="
+$lines | ForEach-Object { Write-Host $_ }

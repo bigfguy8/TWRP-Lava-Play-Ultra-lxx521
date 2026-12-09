@@ -1,0 +1,5 @@
+# LXX521 SmoothROM v2.1.1 All-in-One — dummy updater-script.
+# All logic (firmware guard, dual-slot dd, module install) lives in
+# update-binary (shell). Edify is never executed for this package.
+# EROFS-safe: zero /system writes anywhere in this installer.
+ui_print("LXX521 SmoothROM v2.1.1 All-in-One — handled by update-binary");

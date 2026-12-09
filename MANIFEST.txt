@@ -1,0 +1,103 @@
+LXX521 SmoothROM v2.1.1 - Complete Project Manifest
+====================================================
+
+Device: Lava Play Ultra 5G (LXX521 / MT6878)
+Firmware: Android 15 (API 35) - LAVA_LXX521_SW_V13_HW_V1.0_20260811 (260810)
+Chipset: MediaTek MT6878 (Dimensity 7300)
+Build Date: 2026-12-02
+/system: EROFS, read-only - no direct /system writes anywhere in v2.1.1
+
+====================================================
+PACKAGE MANIFEST (v2.1.1)
+====================================================
+
+1. LXX521_SmoothROM_20261202_v21_root_module.zip   [RECOMMENDED]
+   Size: 16 KB
+   SHA256: 6bb869afa434a541b35d9b3b2a1ce189ea26dcb90b3c73f30bc125a77d786e58
+   Type: KernelSU/Magisk module (EROFS-safe)
+   Use: Primary delivery. service.sh runs debloat (one-shot, telephony
+        preserved), RAM + battery tuning; installs LiquidGlass overlay via
+        pm install + cmd overlay enable. Scripts magic-mount into
+        /system/bin at boot. Survives OTA. Install via KSU/Magisk app.
+
+2. LXX521_SmoothROM_20261202_v21_all_in_one.zip
+   Size: 46 MB
+   SHA256: 4a461be9b74e47668979cf90f4d1b5a99e44296b5e992288569ed1942b9b60f7
+   Type: Recovery flashable (7 SW_V13 partition images + module payload)
+   Use: Full partition set flash to BOTH A/B slots + module install to
+        /data/adb/modules/LXX521_SmoothROM. FIRMWARE MATCH GUARD: aborts
+        unless /system/build.prop is SW_V13 / Android 15 (override file:
+        /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH). ZERO /system writes.
+
+3. LXX521_SmoothROM_20261202_fixed_v21.zip  [unchanged binary, A14-era]
+   Size: 45 MB
+   SHA256: 3d1f259d837d217d56adff73412b1a7a980add29e232c630c56e6b614b3d0127
+   Type: Full ROM (7 partitions + system mods via /system writes)
+   Use: LEGACY - its mod-install path does not work on EROFS firmware.
+        Partition images only; pair with root_module.zip for mods.
+
+4. LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip  [unchanged]
+   Size: 12 KB
+   SHA256: 1e95cd5b3744a4b81b7f64ee1678ac1b112005e73648883e6b6ac0d761fd112e
+   Type: OTA-independent (no partition images, no /system writes)
+   Use: System mods on any firmware. Overlay install inside uses pm.
+
+5. LXX521_Stock_Rollback_20261202.zip  [unchanged]
+   Size: 45 MB
+   SHA256: 584c107eca9b5502b4938e4041916e950bc7564c0081cfcad463302f868fbf53
+   Type: Emergency rollback (7 stock SW_V13 partitions, both slots)
+   Use: Restore to stock. NEVER touches nvram/nvdata/protect*/md1*
+        (IMEI/baseband calibration stays intact).
+
+====================================================
+CHECKSUMS (authoritative - keep OUTSIDE the zips)
+====================================================
+Fixed checksums live in CHECKSUMS.txt (workspace root) and
+LXX521_SmoothROM_20261202_v21_all_in_one_source/docs/CHECKSUMS.txt.
+Verify with:
+  PC:          powershell -File verify.ps1 -Path <zips-dir> -List <CHECKSUMS.txt>
+  POSIX sh:    sh verify.sh <zips-dir> <dir-with-CHECKSUMS.txt>
+
+====================================================
+FIRMWARE MATCH RULE (device_tree/*.img)
+====================================================
+All 7 partition images (boot, init_boot, vendor_boot, dtbo, vbmeta,
+vbmeta_system, vbmeta_vendor) are SW_V13 / Android 15 builds. Verify
+ro.build.display.id contains SW_V13 AND ro.build.version.release = 15
+before flashing partitions. Mismatched images can hard-brick. The
+all_in_one installer enforces this; for fastboot, check manually.
+
+====================================================
+FILE STRUCTURE
+====================================================
+LXX521_SmoothROM_v21_Complete_Project/
+├── LXX521_SmoothROM_20261202_v21_root_module.zip    (16 KB, v2.1.1)
+├── LXX521_SmoothROM_20261202_v21_all_in_one.zip     (46 MB, v2.1.1)
+├── LXX521_SmoothROM_20261202_fixed_v21.zip          (45 MB, legacy)
+├── LXX521_SmoothROM_20261202_v21_universal_ota_safe.zip (12 KB)
+├── LXX521_Stock_Rollback_20261202.zip               (45 MB)
+├── CHECKSUMS.txt                                    (authoritative)
+├── build_zip.ps1                                    (PC zip builder)
+├── root_module_v21/                                 (module source tree)
+│   ├── module.prop / service.sh / post-fs-data.sh
+│   ├── customize.sh / uninstall.sh
+│   ├── overlay/LiquidGlassSystemUIOverlay.apk
+│   └── system/bin/*.sh, system/etc/init.d/99-battery-optimize
+├── LXX521_SmoothROM_20261202_v21_all_in_one_source/ (installer source)
+│   ├── META-INF/com/google/android/{update-binary,updater-script}
+│   ├── docs/{ALL_IN_ONE_README,CHECKSUMS.txt,FLASH_AND_AUDIT_RUNBOOK.md}
+│   └── verify.ps1
+├── device_tree/ (7 SW_V13 partition images)
+└── rom_source/  (legacy build sources)
+
+====================================================
+SAFETY
+====================================================
+- Bootloader unlock wipes ALL user data - back up first.
+- Battery >= 50% with charger connected.
+- EROFS: /system can never be remounted rw; mods ship via module magic
+  mount only. Any doc step that writes /system is v2.1.0 legacy.
+- Debloat preserves: com.mediatek.ims/telecom/telephony,
+  com.android.mms(.service), com.android.stk, com.android.server.telecom.
+- NVRAM/IMEI partitions (nvram, nvdata, protect_f, protect_s, md1_*)
+  are never flashed by any v2.1.1 path.

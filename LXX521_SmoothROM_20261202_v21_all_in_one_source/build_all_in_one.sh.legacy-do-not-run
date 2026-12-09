@@ -1,0 +1,49 @@
+#!/system/bin/sh
+# =====================================================================
+# LXX521 SmoothROM v2.1 — build_all_in_one.sh
+# Packages the all_in_one source tree into a flashable ZIP.
+# Runs in Termux / Android recovery shell (zip required). On PC use
+# any zip tool (7-Zip, PowerShell Compress-Archive) with the same layout.
+#
+# Output: ../LXX521_SmoothROM_20261202_v21_all_in_one.zip
+# =====================================================================
+set -eu
+
+SRC_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+OUT_ZIP="$SRC_DIR/../LXX521_SmoothROM_20261202_v21_all_in_one.zip"
+
+if ! command -v zip >/dev/null 2>&1 && ! command -v busybox >/dev/null 2>&1; then
+    echo "ERROR: zip or busybox required." >&2
+    exit 1
+fi
+
+echo "=== Building LXX521 SmoothROM v2.1 All-in-One ZIP ==="
+echo "Source: $SRC_DIR"
+echo "Output: $OUT_ZIP"
+
+rm -f "$OUT_ZIP"
+
+cd "$SRC_DIR"
+
+if command -v zip >/dev/null 2>&1; then
+    zip -r -X "$OUT_ZIP" META-INF system docs MANIFEST_all_in_one.txt \
+        -x "*.git*" -x "*.DS_Store*" 2>/dev/null
+else
+    busybox zip -r -X "$OUT_ZIP" META-INF system docs MANIFEST_all_in_one.txt \
+        -x "*.git*" -x "*.DS_Store*" 2>/dev/null
+fi
+
+echo ""
+echo "=== ZIP created ==="
+ls -lh "$OUT_ZIP"
+echo ""
+echo "SHA-256 (record in docs/CHECKSUMS.txt and MANIFEST_all_in_one.txt):"
+if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$OUT_ZIP"
+elif command -v busybox >/dev/null 2>&1; then
+    busybox sha256sum "$OUT_ZIP"
+else
+    echo "  (no sha256 tool; compute manually)"
+fi
+echo ""
+echo "Next: flash via TWRP Install or 'adb sideload $OUT_ZIP'"

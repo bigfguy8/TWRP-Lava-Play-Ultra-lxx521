@@ -1,0 +1,77 @@
+#!/sbin/sh
+# =====================================================================
+# LXX521 SmoothROM v2.1.1 module — TWRP/recovery installer.
+# Magisk/KernelSU APP installs use customize.sh instead (native logic).
+# This script installs the module to /data/adb/modules/<id> directly.
+# EROFS-safe: ZERO /system writes. Recovery API: update-binary <api> <outfd> <zip>
+# =====================================================================
+API=$1
+OUTFD=$2
+ZIPFILE=$3
+
+ui_print() {
+    if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+        echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+        echo "ui_print" > "/proc/self/fd/$OUTFD"
+    else
+        echo "$1"
+    fi
+}
+
+abort() { ui_print "  [!] $1"; exit 1; }
+
+ui_print "=========================================="
+ui_print "  LXX521 SmoothROM v2.1.1 module install"
+ui_print "  Android 15 / SW_V13 / EROFS-safe"
+ui_print "=========================================="
+
+[ -n "$ZIPFILE" ] || abort "no zip path passed"
+[ -e "$ZIPFILE" ] || abort "zip not found: $ZIPFILE"
+
+# /data must be mounted for module install
+mount /data 2>/dev/null || true
+grep -q " /data " /proc/mounts 2>/dev/null || abort "/data is not mounted — cannot install module"
+mkdir -p /data/adb/modules || abort "cannot create /data/adb/modules"
+
+TARGET="/data/adb/modules/LXX521_SmoothROM"
+TMPDIR=/tmp/lxx521_module_$$
+rm -rf "$TMPDIR"; mkdir -p "$TMPDIR"
+
+ui_print "- Extracting module payload..."
+if command -v unzip >/dev/null 2>&1; then
+    unzip -o -q "$ZIPFILE" -x "META-INF/*" -d "$TMPDIR" 2>/dev/null
+elif command -v busybox >/dev/null 2>&1; then
+    busybox unzip -o -q "$ZIPFILE" -x "META-INF/*" -d "$TMPDIR" 2>/dev/null
+else
+    abort "no unzip/busybox in recovery"
+fi
+[ -f "$TMPDIR/module.prop" ] || abort "module.prop missing — bad payload"
+
+# Preserve state across reinstalls
+if [ -d "$TARGET" ]; then
+    ui_print "- Existing install found — preserving state markers"
+    cp -f "$TARGET/.debloat_done" "$TMPDIR/" 2>/dev/null
+    cp -rf "$TARGET/logs" "$TMPDIR/" 2>/dev/null
+fi
+
+ui_print "- Installing to $TARGET ..."
+rm -rf "$TARGET"
+mkdir -p "$TARGET"
+cp -rf "$TMPDIR/." "$TARGET/" || abort "copy to module dir failed"
+
+# Permissions
+chmod 755 "$TARGET/service.sh" "$TARGET/post-fs-data.sh" "$TARGET/uninstall.sh" 2>/dev/null
+chmod -R 755 "$TARGET/system/bin" 2>/dev/null
+find "$TARGET/system/etc/init.d" -type f -exec chmod 755 {} \; 2>/dev/null
+chmod 644 "$TARGET/module.prop" "$TARGET/overlay/LiquidGlassSystemUIOverlay.apk" 2>/dev/null
+
+ui_print "- Overlay will pm-install + enable at first boot (service.sh)"
+ui_print "- Debloat runs once at first boot (telephony preserved)"
+ui_print "- No /system writes performed (EROFS-safe)"
+
+rm -rf "$TMPDIR"
+ui_print "=========================================="
+ui_print "  Module installed. Reboot to activate."
+ui_print "  After boot: cmd overlay list | grep liquid"
+ui_print "=========================================="
+exit 0

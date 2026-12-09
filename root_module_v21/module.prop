@@ -1,0 +1,6 @@
+id=LXX521_SmoothROM
+name=LXX521 SmoothROM v2.1 (Android 15 EROFS)
+version=v2.1.1
+versionCode=211
+author=bigf
+description=Lava Play Ultra 5G (LXX521 / MT6878, SW_V13, Android 15). EROFS-safe: ZERO writes to /system. Debloat (telephony-preserved), ZRAM/RAM tuning, battery/thermal tuning, LiquidGlass SystemUI overlay via pm install. Scripts appear in /system/bin via module magic mount.

@@ -1,0 +1,120 @@
+Character devices:
+  1 mem
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+ 81 video4linux
+108 ppp
+116 alsa
+128 ptm
+136 pts
+155 conn_pwr_drv
+156 conn_dbg_drv
+164 conninfra_drv
+166 ttyACM
+180 usb
+182 sec
+188 ttyUSB
+189 usb_device
+192 mtk_bt_chrdev
+216 rfcomm
+226 drm
+234 ublk-char
+235 ttynull
+236 ttyHS
+237 ttyMSM
+238 bsg
+239 watchdog
+240 iio
+241 remoteproc
+242 ptp
+243 pps
+244 cec
+245 lirc
+246 media
+247 rtc
+248 dma_heap
+249 dax
+250 dimmctl
+251 ndctl
+252 rpmsg_char
+253 pmsg
+254 gpiochip
+461 gps2scp
+462 gps_pwr
+463 mbraink_chrdev
+464 drm_wv
+465 fw_log_bt
+466 fw_log_btmcu
+467 camera-pda
+468 gz_ffa_dev
+469 flashlight
+470 hf_manager
+471 fw_log_gps
+472 gps_emi
+473 gps_data_link_cdev
+474 fm
+475 fw_log_ics
+476 coredump_wifi
+477 fw_log_wifi
+478 fw_log_wifimcu
+479 mtk_wmt_wifi_chrdev
+480 connfem
+481 aolgeofence
+482 aolflp
+483 connscp
+484 camera_eeprom0
+485 camera_eeprom2
+486 camera_eeprom1
+487 mtk_ccd
+488 accdet
+489 apusys_drv_apummu
+490 hidg
+491 ccci
+492 ccci_fsm
+493 ccci_pin_sta
+494 ccci_md_sta
+495 mtk_hcp
+496 gz_ipc_mod
+497 wwan_port
+498 goodix_fp
+499 MT_pmic_adc_cali
+500 rpmb
+501 teeperf
+502 mtk_mdp
+503 gnss
+504 binder
+505 roccat
+506 hidraw
+507 rpmb
+508 ttyGS
+509 uio
+510 nvme-generic
+511 nvme
+
+Block devices:
+  1 ramdisk
+  7 loop
+  8 sd
+ 65 sd
+ 66 sd
+ 67 sd
+ 68 sd
+ 69 sd
+ 70 sd
+ 71 sd
+128 sd
+129 sd
+130 sd
+131 sd
+132 sd
+133 sd
+134 sd
+135 sd
+179 mmc
+253 zram
+254 device-mapper
+259 blkext

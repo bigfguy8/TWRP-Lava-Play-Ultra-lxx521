@@ -1,0 +1,40 @@
+LXX521 SmoothROM v2.1.1 - All-in-One ZIP manifest
+==================================================
+Device: Lava Play Ultra 5G (LXX521 / MT6878)
+Firmware: Android 15 (API 35) - SW_V13 (260810)
+/system: EROFS read-only - this installer performs ZERO /system writes
+
+ZIP SHA256: 4a461be9b74e47668979cf90f4d1b5a99e44296b5e992288569ed1942b9b60f7
+
+WHAT IT DOES (in order):
+  1. FIRMWARE MATCH GUARD - reads /system/build.prop (not recovery props):
+     ro.build.display.id must contain SW_V13 AND ro.build.version.release
+     must be 15. Aborts otherwise; override file
+     /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH bypasses (dangerous).
+  2. Flashes 7 SW_V13 images to BOTH A/B slots via dd (boot, init_boot,
+     vendor_boot, dtbo, vbmeta, vbmeta_system, vbmeta_vendor).
+     NVRAM/IMEI/baseband partitions are NEVER touched.
+  3. Installs the KSU/Magisk module payload to
+     /data/adb/modules/LXX521_SmoothROM. At first boot the module's
+     service.sh: pm installs + enables the LiquidGlass overlay, runs the
+     one-shot telephony-preserved debloat, applies RAM + battery tuning.
+  4. ZERO /system writes anywhere (EROFS).
+
+CONTENTS:
+  META-INF/com/google/android/update-binary    recovery controller (shell)
+  META-INF/com/google/android/updater-script   dummy (logic is in update-binary)
+  module/                                      KSU/Magisk module payload
+  boot.img init_boot.img vendor_boot.img dtbo.img
+  vbmeta.img vbmeta_system.img vbmeta_vendor.img
+  docs/  MANIFEST_all_in_one.txt
+
+CHECKSUMS: authoritative list is CHECKSUMS.txt OUTSIDE the zips
+(a zip cannot contain its own hash). Verify:
+  PC:       powershell -File verify.ps1 -Path <zips-dir> -List <CHECKSUMS.txt>
+  POSIX sh: sh verify.sh <zips-dir> <dir-with-CHECKSUMS.txt>
+
+SAFETY:
+  - Bootloader unlock wipes all user data - back up first.
+  - Battery >= 50%, charger connected.
+  - Stock rollback zip must stay available (LXX521_Stock_Rollback_20261202.zip).
+  - device_tree/*.img are SW_V13 builds; do NOT flash on other firmware.

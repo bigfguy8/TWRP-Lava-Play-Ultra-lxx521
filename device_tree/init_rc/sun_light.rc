@@ -1,0 +1,7 @@
+on property:persist.vendor.hbm_sunlight=2
+	write /sys/class/leds/lcd-backlight/led_hbm_mode 2
+on property:persist.vendor.hbm_sunlight=1
+	write /sys/class/leds/lcd-backlight/led_hbm_mode 1
+on property:persist.vendor.hbm_sunlight=0
+	write /sys/class/leds/lcd-backlight/led_hbm_mode 0
+

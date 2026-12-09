@@ -1,0 +1,5 @@
+# LXX521 SmoothROM v2.1.1 module — dummy updater-script.
+# All install logic lives in update-binary (shell). This file is a
+# compatibility placeholder; edify is never executed for module zips.
+# EROFS-safe: no partition or /system operations here.
+ui_print("LXX521 SmoothROM v2.1.1 module — handled by update-binary");

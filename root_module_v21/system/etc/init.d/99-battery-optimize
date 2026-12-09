@@ -1,0 +1,50 @@
+#!/system/bin/sh
+# LXX521 SmoothROM v2.1.1 — battery/thermal tuning (called by service.sh)
+# sysfs only; EROFS untouched. Idempotent.
+set -u
+LOG="${LXX521_LOG:-/data/local/tmp/lxx521_battery.log}"
+
+for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+    [ -f "$cpu" ] && echo schedutil > "$cpu" 2>/dev/null
+done
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us ] && echo 500000 > /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us 2>/dev/null
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us ] && echo 2000000 > /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us 2>/dev/null
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/iowait_boost_enable ] && echo 0 > /sys/devices/system/cpu/cpufreq/schedutil/iowait_boost_enable 2>/dev/null
+
+for gpu in /sys/class/devfreq/*/governor; do
+    [ -f "$gpu" ] && echo simple_ondemand > "$gpu" 2>/dev/null
+done
+for gpu in /sys/class/devfreq/*/max_freq; do
+    [ -f "$gpu" ] && echo 600000000 > "$gpu" 2>/dev/null
+done
+
+[ -f /sys/module/cpu_boost/parameters/enabled ] && echo 0 > /sys/module/cpu_boost/parameters/enabled 2>/dev/null
+[ -f /sys/module/cpu_boost/parameters/input_boost_enabled ] && echo 0 > /sys/module/cpu_boost/parameters/input_boost_enabled 2>/dev/null
+
+echo 1 > /proc/sys/kernel/sched_child_runs_first 2>/dev/null
+echo 0 > /proc/sys/kernel/sched_autogroup_enabled 2>/dev/null
+
+# Dynamic CPU thermal zone lookup → 65C/70C trips
+CPU_ZONE=""
+for zone in /sys/class/thermal/thermal_zone*; do
+    [ -f "$zone/type" ] || continue
+    type=$(cat "$zone/type" 2>/dev/null)
+    case "$type" in
+        cpu*|CPU*|mtktscpu*|mtk_cpu*|cpu-thermal*) CPU_ZONE="$zone"; break ;;
+    esac
+done
+if [ -n "$CPU_ZONE" ]; then
+    [ -f "$CPU_ZONE/trip_point_0_temp" ] && echo 65000 > "$CPU_ZONE/trip_point_0_temp" 2>/dev/null
+    [ -f "$CPU_ZONE/trip_point_1_temp" ] && echo 70000 > "$CPU_ZONE/trip_point_1_temp" 2>/dev/null
+    echo "[BATT] thermal $CPU_ZONE 65C/70C" >> "$LOG" 2>/dev/null
+else
+    echo "[BATT] no CPU thermal zone found (skipped)" >> "$LOG" 2>/dev/null
+fi
+
+echo "*.backup;*.google*;*analytics*;*metrics*;*crash*;*tombstone*" > /sys/module/wakelock/parameters/blocklist 2>/dev/null
+settings put global wifi_scan_always_enabled 0 2>/dev/null
+settings put global bluetooth_scan_always_enabled 0 2>/dev/null
+cmd appops set com.google.android.gms RUN_IN_BACKGROUND ignore 2>/dev/null
+cmd appops set com.google.android.gms RUN_ANY_IN_BACKGROUND ignore 2>/dev/null
+
+echo "[BATT] battery optimization v2.1.1 applied" >> "$LOG" 2>/dev/null

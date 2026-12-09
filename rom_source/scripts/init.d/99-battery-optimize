@@ -1,0 +1,45 @@
+#!/system/bin/sh
+set -eu
+log() { echo "[BATT_OPT] $*"; }
+for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -f "$cpu" ] && echo schedutil > "$cpu" 2>/dev/null || true; done
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us ] && echo 500000 > /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us 2>/dev/null || true
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us ] && echo 2000000 > /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us 2>/dev/null || true
+[ -f /sys/devices/system/cpu/cpufreq/schedutil/iowait_boost_enable ] && echo 0 > /sys/devices/system/cpu/cpufreq/schedutil/iowait_boost_enable 2>/dev/null || true
+for gpu in /sys/class/devfreq/*/governor; do [ -f "$gpu" ] && echo simple_ondemand > "$gpu" 2>/dev/null || true; done
+for gpu in /sys/class/devfreq/*/max_freq; do [ -f "$gpu" ] && echo 600000000 > "$gpu" 2>/dev/null || true; done
+[ -f /sys/module/cpu_boost/parameters/enabled ] && echo 0 > /sys/module/cpu_boost/parameters/enabled 2>/dev/null || true
+[ -f /sys/module/cpu_boost/parameters/input_boost_enabled ] && echo 0 > /sys/module/cpu_boost/parameters/input_boost_enabled 2>/dev/null || true
+echo 1 > /proc/sys/kernel/sched_child_runs_first 2>/dev/null || true
+echo 0 > /proc/sys/kernel/sched_autogroup_enabled 2>/dev/null || true
+THERMAL_BASE="/sys/class/thermal"
+CPU_ZONE=""
+if [ -d "$THERMAL_BASE" ]; then
+    for zone in "$THERMAL_BASE"/thermal_zone*; do
+        if [ -f "$zone/type" ]; then
+            type=$(cat "$zone/type" 2>/dev/null || echo "")
+            case "$type" in cpu*|CPU*|mtktscpu*|mtk_cpu*|cpu-thermal*)
+                CPU_ZONE="$zone"; break ;;
+            esac
+        fi
+    done
+fi
+if [ -n "$CPU_ZONE" ] && [ -d "$CPU_ZONE" ]; then
+    [ -f "$CPU_ZONE/trip_point_0_temp" ] && echo 65000 > "$CPU_ZONE/trip_point_0_temp" 2>/dev/null || true
+    [ -f "$CPU_ZONE/trip_point_1_temp" ] && echo 70000 > "$CPU_ZONE/trip_point_1_temp" 2>/dev/null || true
+    log "Thermal '$CPU_ZONE': 65°C/70°C"
+else
+    [ -f /sys/class/thermal/thermal_zone0/trip_point_0_temp ] && echo 65000 > /sys/class/thermal/thermal_zone0/trip_point_0_temp 2>/dev/null || true
+    [ -f /sys/class/thermal/thermal_zone0/trip_point_1_temp ] && echo 70000 > /sys/class/thermal/thermal_zone0/trip_point_1_temp 2>/dev/null || true
+    log "Thermal zone0 fallback"
+fi
+[ -f /sys/module/cpu_boost/parameters/enabled ] && echo 0 > /sys/module/cpu_boost/parameters/enabled 2>/dev/null || true
+[ -f /sys/module/cpu_boost/parameters/input_boost_enabled ] && echo 0 > /sys/module/cpu_boost/parameters/input_boost_enabled 2>/dev/null || true
+echo 1 > /proc/sys/kernel/sched_child_runs_first 2>/dev/null || true
+echo 0 > /proc/sys/kernel/sched_autogroup_enabled 2>/dev/null || true
+echo "*.backup;*.google*;*analytics*;*metrics*;*crash*;*tombstone*" > /sys/module/wakelock/parameters/blocklist 2>/dev/null || true
+settings put global wifi_scan_always_enabled 0 2>/dev/null || true
+settings put global bluetooth_scan_always_enabled 0 2>/dev/null || true
+settings put secure location_mode 0 2>/dev/null || true
+cmd appops set com.google.android.gms RUN_IN_BACKGROUND ignore 2>/dev/null || true
+cmd appops set com.google.android.gms RUN_ANY_IN_BACKGROUND ignore 2>/dev/null || true
+log "Battery optimization v2.1 applied"

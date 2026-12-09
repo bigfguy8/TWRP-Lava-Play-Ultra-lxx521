@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_enableBlurBehindSystemBars">true</bool>
+    <bool name="config_enableBlurBehindNotifications">true</bool>
+    <bool name="config_enableBlurBehindQuickSettings">true</bool>
+    <bool name="config_enableBlurBehindLockScreen">true</bool>
+    <dimen name="config_systemBarCornerRadius">18dp</dimen>
+    <dimen name="config_notificationCornerRadius">14dp</dimen>
+    <dimen name="config_quickSettingsCornerRadius">18dp</dimen>
+    <dimen name="config_lockScreenCornerRadius">22dp</dimen>
+    <dimen name="config_systemBarBlurRadius">20dp</dimen>
+    <dimen name="config_notificationBlurRadius">26dp</dimen>
+    <dimen name="config_quickSettingsBlurRadius">24dp</dimen>
+    <dimen name="config_lockScreenBlurRadius">36dp</dimen>
+    <fraction name="config_blurSaturation">0.82</fraction>
+    <fraction name="config_blurBrightness">1.03</fraction>
+    <fraction name="config_glassOpacity">0.72</fraction>
+    <fraction name="config_glassTintIntensity">0.08</fraction>
+    <integer name="config_blurAnimationDuration">320</integer>
+    <integer name="config_notificationBlurAnimationDuration">280</integer>
+    <integer name="config_glassMorphDuration">420</integer>
+    <integer name="config_glassUnmorphDuration">300</integer>
+    <color name="config_glassTintLight">#14FFFFFF</color>
+    <color name="config_glassTintDark">#14000000</color>
+    <bool name="config_enableGlassMorphing">true</bool>
+</resources>

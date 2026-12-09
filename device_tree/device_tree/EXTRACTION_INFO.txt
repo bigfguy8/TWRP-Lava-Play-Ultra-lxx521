@@ -1,0 +1,15 @@
+Extraction Date: Wed Dec  2 12:02:09 IST 2026
+Device: Lava Play Ultra 5G (lxx521)
+Chipset: MediaTek MT6878
+Android Version: 15
+Security Patch: 2026-08-05
+Build Fingerprint: LAVA/LXX521/LXX521:15/AP3A.240905.015.A2/260810:user/release-keys
+Bootloader: unknown
+Baseband: 
+Active Slot: _a
+Kernel Version: Linux version 6.1.115-android14-11-g6b18f0b574ab-ab12901745 (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Fri Jan 10 22:12:05 UTC 2025
+Kernel Config: Extracted from /proc/config.gz
+DTB: Extracted from dtbo.img
+Partitions Dumped: boot, init_boot, vendor_boot, dtbo, vbmeta, vbmeta_system, vbmeta_vendor
+Configs: /vendor/etc, /system/etc/vintf, fstab.*, init.*.rc, sepolicy, vintf
+Properties: build.prop (system, vendor, product, system_ext, odm)

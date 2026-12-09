@@ -1,0 +1,2 @@
+add_lunch_combo twrp_lxx521-eng
+add_lunch_combo twrp_lxx521-userdebug

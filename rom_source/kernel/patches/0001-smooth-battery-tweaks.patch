@@ -1,0 +1,59 @@
+# Smooth + Battery Kernel Patches for MT6878
+# Apply with: git apply --directory=kernel/mtk
+
+# 1. CPU Governor - Schedutil with tuned params
+diff --git a/kernel/sched/cpufreq_schedutil.c b/kernel/sched/cpufreq_schedutil.c
+index x..y 100644
+--- a/kernel/sched/cpufreq_schedutil.c
++++ b/kernel/sched/cpufreq_schedutil.c
+@@ -XX,XX +XX,XX @@
+-	.gov.set_target = schedutil_set_target,
++	.gov.set_target = schedutil_set_target_tuned,
+
+# 2. Wakelock Blocker
+diff --git a/kernel/power/wakelock.c b/kernel/power/wakelock.c
+index x..y 100644
+--- a/kernel/power/wakelock.c
++++ b/kernel/power/wakelock.c
+@@ -XX,XX +XX,XX @@
++static bool wakelock_blocklist_enabled = true;
++static char *wakelock_blocklist = "*.backup;*.google*;*analytics*;*metrics*";
++module_param_string(wakelock_blocklist, wakelock_blocklist, 512, 0644);
+
+# 3. ZRAM defaults
+diff --git a/mm/zram_drv.c b/mm/zram_drv.c
+index x..y 100644
+--- a/mm/zram_drv.c
++++ b/mm/zram_drv.c
+@@ -XX,XX +XX,XX @@
+-	static unsigned long zram_size = 0;
++	static unsigned long zram_size = 4 * 1024 * 1024 * 1024; // 4GB default
+
+# 4. LMKD tuning
+diff --git a/drivers/staging/android/lowmemorykiller.c b/drivers/staging/android/lowmemorykiller.c
+index x..y 100644
+--- a/drivers/staging/android/lowmemorykiller.c
++++ b/drivers/staging/android/lowmemorykiller.c
+@@ -XX,XX +XX,XX @@
+-	static int lowmem_adj[6] = {0, 58, 115, 170, 225, 280};
+-	static int lowmem_minfree[6] = {18432, 23040, 27648, 32256, 55296, 80640};
++	static int lowmem_adj[6] = {0, 100, 200, 300, 400, 900};
++	static int lowmem_minfree[6] = {32768, 49152, 65536, 81920, 114688, 147456};
+
+# 5. Thermal throttling - less aggressive
+diff --git a/drivers/thermal/mtk_thermal_monitor.c b/drivers/thermal/mtk_thermal_monitor.c
+index x..y 100644
+--- a/drivers/thermal/mtk_thermal_monitor.c
++++ b/drivers/thermal/mtk_thermal_monitor.c
+@@ -XX,XX +XX,XX @@
+-	#define THROTTLING_TEMP 55000
++	#define THROTTLING_TEMP 65000
+
+# 6. CPU Idle - deeper states
+diff --git a/drivers/cpuidle/cpuidle-teo.c b/drivers/cpuidle/cpuidle-teo.c
+index x..y 100644
+--- a/drivers/cpuidle/cpuidle-teo.c
++++ b/drivers/cpuidle/cpuidle-teo.c
+@@ -XX,XX +XX,XX @@
++static int teo_idle_time_us = 10000; // 10ms minimum
++module_param(teo_idle_time_us, int, 0644);

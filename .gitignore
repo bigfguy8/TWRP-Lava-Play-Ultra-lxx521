@@ -1,0 +1,65 @@
+# Git ignore for LXX521 SmoothROM project
+
+# Signed APKs and keystores
+*.apk
+*.keystore
+*.p12
+*.jks
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Build outputs
+bin/
+build/
+out/
+
+# Sensitive data
+credentials/
+secrets/
+
+# Overlay signed APKs
+LiquidGlassSystemUIOverlay_fixed.apk
+
+# ZIP files
+*.zip
+
+# Audit reports (already documented)
+AUDIT_REPORT.txt
+
+# Release notes
+RELEASE_NOTES.md
+
+# SHA256SUMS
+SHA256SUMS.txt
+
+# CHANGELOG
+CHANGELOG.md
+
+# Device compatibility
+DEVICE_COMPATIBILITY.md
+
+# Installation guide
+INSTALLATION_GUIDE.md
+
+# Git report
+GIT_PUSH_REPORT.txt
+
+# Android Studio specific
+*.iml
+.idea/
+
+# v2 signing keys
+overlay_signing_key.pem
+overlay_signing_cert.pem

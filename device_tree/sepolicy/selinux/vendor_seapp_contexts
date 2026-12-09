@@ -1,0 +1,6 @@
+user=_app seinfo=platform name=com.trustonic.tuiservice domain=mobicore_app type=app_data_file levelFrom=user
+user=_app seinfo=platform name=com.mediatek.sensorhub.ui domain=sensorhub_app type=app_data_file levelFrom=user
+user=system seinfo=platform name=com.sprd.validationtools domain=sprd_validationtools_app type=system_app_data_file levelFrom=user
+user=system seinfo=platform name=com.sprd.runtime domain=sprd_validationtools_app type=system_app_data_file levelFrom=user
+user=system seinfo=platform name=com.sprd.deviceaging domain=sprd_validationtools_app type=system_app_data_file levelFrom=user
+user=system seinfo=platform name=com.goodix.fingerprint.setting domain=platform_app type=system_app_data_file levelFrom=user

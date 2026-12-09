@@ -1,0 +1,153 @@
+#!/sbin/sh
+# =====================================================================
+# LXX521 SmoothROM v2.1.1 — All-in-One update-binary (recovery controller)
+# Android 15 / SW_V13 / EROFS-aware. Recovery API: <api> <outfd> <zip>
+#
+#   1. FIRMWARE MATCH GUARD: /system build.prop must be SW_V13 (Android 15)
+#      unless /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH exists. device_tree/*.img
+#      are SW_V13 builds — flashing them on other firmware risks a brick.
+#   2. Flashes 7 partition images to BOTH A/B slots (dd, fsync).
+#   3. Installs the KSU/Magisk module payload to /data/adb/modules
+#      (mods + overlay applied at boot by module service.sh).
+#   4. ZERO /system writes — /system is EROFS read-only on this device.
+# =====================================================================
+API=$1
+OUTFD=$2
+ZIPFILE=$3
+
+ui_print() {
+    if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+        echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+        echo "ui_print" > "/proc/self/fd/$OUTFD"
+    else
+        echo "$1"
+    fi
+}
+log()  { ui_print "- $*"; }
+warn() { ui_print "  [!] $*"; }
+abort(){ ui_print "  [X] $*"; exit 1; }
+
+ui_print "=========================================="
+ui_print "  LXX521 SmoothROM v2.1.1 All-in-One"
+ui_print "  Android 15 / SW_V13 / A/B slots"
+ui_print "=========================================="
+
+[ -n "$ZIPFILE" ] && [ -e "$ZIPFILE" ] || abort "zip not found"
+
+# ---------------------------------------------------------------------
+# 1) FIRMWARE MATCH GUARD (reads SYSTEM build.prop, not recovery props)
+# ---------------------------------------------------------------------
+EXPECTED_SW="SW_V13"
+EXPECTED_REL="15"
+SYS_PROP=""
+for f in /system/build.prop /system/system/build.prop /system_root/system/build.prop; do
+    if [ -f "$f" ]; then
+        mount /system_root 2>/dev/null || mount /system 2>/dev/null || true
+        [ -f "$f" ] && SYS_PROP="$f" && break
+    fi
+done
+
+FW_ID=$(grep -m1 '^ro.build.display.id' "$SYS_PROP" 2>/dev/null | cut -d= -f2)
+FW_REL=$(grep -m1 '^ro.build.version.release' "$SYS_PROP" 2>/dev/null | cut -d= -f2)
+log "Firmware: id='$FW_ID' release='$FW_REL' (source: ${SYS_PROP:-unknown})"
+
+MISMATCH=1
+case "$FW_ID" in *"$EXPECTED_SW"*) [ "$FW_REL" = "$EXPECTED_REL" ] && MISMATCH=0 ;; esac
+
+if [ "$MISMATCH" = "1" ]; then
+    if [ -f /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH ]; then
+        warn "firmware mismatch OVERRIDDEN by /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH"
+    else
+        warn "device_tree/*.img are built for $EXPECTED_SW (Android $EXPECTED_REL)."
+        warn "This firmware is '$FW_ID' (Android $FW_REL)."
+        warn "Flashing mismatched boot/vendor_boot/dtbo/vbmeta images CAN BRICK."
+        warn "To override: create file /sdcard/LXX521_ALLOW_FIRMWARE_MISMATCH and re-flash."
+        abort "firmware mismatch — aborting for safety"
+    fi
+else
+    log "Firmware match OK ($EXPECTED_SW / Android $EXPECTED_REL)"
+fi
+
+# ---------------------------------------------------------------------
+# 2) Extract package
+# ---------------------------------------------------------------------
+WORK=/tmp/lxx521_aio_$$
+rm -rf "$WORK"; mkdir -p "$WORK"
+if command -v unzip >/dev/null 2>&1; then
+    unzip -o -q "$ZIPFILE" -d "$WORK" 2>/dev/null
+elif command -v busybox >/dev/null 2>&1; then
+    busybox unzip -o -q "$ZIPFILE" -d "$WORK" 2>/dev/null
+else
+    abort "no unzip/busybox in recovery"
+fi
+
+# ---------------------------------------------------------------------
+# 3) Flash 7 images to BOTH slots (dd, fsync). NVRAM/IMEI never touched.
+# ---------------------------------------------------------------------
+flash_to_slots() {
+    local img="$1" base="$2" slot dev
+    [ -f "$WORK/$img" ] || { warn "$img not in package — skipped"; return 0; }
+    for slot in _a _b; do
+        dev="/dev/block/by-name/${base}${slot}"
+        if [ -e "$dev" ]; then
+            if dd if="$WORK/$img" of="$dev" bs=4M conv=fsync 2>/dev/null \
+               || dd if="$WORK/$img" of="$dev" bs=1M conv=fsync 2>/dev/null; then
+                log "flashed ${base}${slot}"
+            else
+                warn "dd FAILED for ${base}${slot}"
+            fi
+        else
+            warn "${base}${slot} not present — skipped"
+        fi
+    done
+}
+
+log "Flashing partition images to both slots..."
+flash_to_slots boot.img boot
+flash_to_slots init_boot.img init_boot
+flash_to_slots vendor_boot.img vendor_boot
+flash_to_slots dtbo.img dtbo
+log "Flashing vbmeta set (both slots)..."
+flash_to_slots vbmeta.img vbmeta
+flash_to_slots vbmeta_system.img vbmeta_system
+flash_to_slots vbmeta_vendor.img vbmeta_vendor
+log "NVRAM/IMEI/baseband partitions untouched (nvram/nvdata/protect*/md1*)"
+
+# ---------------------------------------------------------------------
+# 4) Install module payload → /data/adb/modules (mods + overlay at boot)
+#    NO /system writes — /system is EROFS read-only on this firmware.
+# ---------------------------------------------------------------------
+mount /data 2>/dev/null || true
+if grep -q " /data " /proc/mounts 2>/dev/null && [ -d "$WORK/module" ] && [ -f "$WORK/module/module.prop" ]; then
+    TARGET="/data/adb/modules/LXX521_SmoothROM"
+    if [ -d "$TARGET" ]; then
+        cp -f "$TARGET/.debloat_done" "$WORK/module/" 2>/dev/null
+        cp -rf "$TARGET/logs" "$WORK/module/" 2>/dev/null
+    fi
+    rm -rf "$TARGET"; mkdir -p "$TARGET"
+    cp -rf "$WORK/module/." "$TARGET/" \
+        && log "module installed to $TARGET" \
+        || warn "module install FAILED — install root_module.zip via KSU/Magisk app instead"
+    chmod 755 "$TARGET/service.sh" "$TARGET/post-fs-data.sh" "$TARGET/uninstall.sh" 2>/dev/null
+    chmod -R 755 "$TARGET/system/bin" 2>/dev/null
+    chmod 644 "$TARGET/module.prop" "$TARGET/overlay/LiquidGlassSystemUIOverlay.apk" 2>/dev/null
+else
+    warn "/data not mounted or module payload missing — mods NOT installed"
+    warn "Install root_module.zip via KernelSU/Magisk app after reboot"
+fi
+
+# ---------------------------------------------------------------------
+# 5) Verify + finish
+# ---------------------------------------------------------------------
+log "Self-check: module.prop present and module dir populated"
+[ -f /data/adb/modules/LXX521_SmoothROM/module.prop ] \
+    && log "self-check OK" \
+    || warn "module not verified — check /data mount"
+
+ui_print "=========================================="
+ui_print "  Done. REBOOT to apply module (overlay +"
+ui_print "  debloat + tuning run at first boot)."
+ui_print "  If boot fails: TWRP -> flash"
+ui_print "  LXX521_Stock_Rollback_20261202.zip"
+ui_print "=========================================="
+exit 0

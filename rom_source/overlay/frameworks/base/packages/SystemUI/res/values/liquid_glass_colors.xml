@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="liquid_glass_background">#80FFFFFF</color>
+    <color name="liquid_glass_background_dark">#80000000</color>
+    <color name="liquid_glass_stroke">#33FFFFFF</color>
+    <color name="liquid_glass_stroke_dark">#33FFFFFF</color>
+    <color name="liquid_glass_ripple">#1AFFFFFF</color>
+    <color name="liquid_glass_ripple_dark">#1AFFFFFF</color>
+    <color name="liquid_glass_tint">#1AFFFFFF</color>
+    <color name="liquid_glass_tint_dark">#1A000000</color>
+    <color name="liquid_glass_shadow">#1A000000</color>
+    <color name="frosted_glass_light">#CCFFFFFF</color>
+    <color name="frosted_glass_dark">#CC000000</color>
+    <color name="frosted_glass_ultra_light">#40FFFFFF</color>
+    <color name="frosted_glass_ultra_dark">#40000000</color>
+</resources>
