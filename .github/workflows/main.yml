@@ -303,7 +303,6 @@ jobs:
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_EXEC: $(command -v ccache || true)
           CCACHE_MAXSIZE: 4G
           USE_CCACHE: 1
           GOMEMLIMIT: "3GiB"
@@ -313,6 +312,9 @@ jobs:
           set -x
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
+
+          export CCACHE_EXEC=$(command -v ccache || true)
+          echo "CCACHE_EXEC: $CCACHE_EXEC"
 
           LUNCH_TARGET="twrp_lxx521-ap2a-eng"
           echo "Trying lunch target: $LUNCH_TARGET"
@@ -328,6 +330,9 @@ jobs:
 
           echo "=== CCACHE STATS (BEFORE BUILD) ==="
           ccache -s || true
+
+          echo "=== CCACHE ZERO STATS ==="
+          ccache -z || true
 
           echo "=== STARTING BUILD ==="
           set +e
