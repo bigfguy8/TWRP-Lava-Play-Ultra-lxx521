@@ -1,45 +1,73 @@
-# TWRP Testing Guide — Lava Play Ultra 5G (lxx521)
+# TWRP Testing Guide — Lava Play Ultra 5G (LXX521)
+
+## ⚠️ Critical Safety Warnings
+
+- **Unlocking the bootloader erases ALL user data.** Back up everything first.
+- **Flashing an incorrect image can bootloop or hard-brick your device.**
+- **Always keep a backup of your stock `vendor_boot.img`** before flashing any custom recovery.
+- **NEVER flash** `preloader`, `nvram`, `nvdata`, `modem`, or `persist` partitions.
+- **TEE mode selection is critical:** flashing the wrong TEE configuration can result in data loss or bootloops.
+- **Do not flash automatically.** Test with `fastboot boot` before flashing.
+
+---
 
 ## Latest Release
-- **v3.2.0-stable** (TWRP 14.1, Safe TEE default): https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases/tag/v3.2.0-stable
-- v3.0-lxx521 (TEE-active, community test): https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases/tag/v3.0-lxx521
-- v1.6.1-safe (guaranteed boot, no TEE): https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases/tag/v1.6.1-safe-lxx521
 
-## ⚠️ TEE Mode Selection
+- **v3.2.0-stable** (TWRP 14.1, Safe TEE default): Safe mode recommended for most users
+- Download from GitHub Releases: https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases
 
-Before flashing, decide on TEE mode:
+---
 
-| Mode | Input Configuration | Use Case |
-|------|---------------------|----------|
+## TEE Mode Selection (Before Flashing)
+
+| Mode | Workflow Inputs | Use Case |
+|------|-----------------|----------|
 | **Safe** (default) | `enable_tee=true`, `tee_activation=false` | Most users; FBE decryption works |
 | **TEE Active** | `enable_tee=true`, `tee_activation=true` | Advanced TEE features; may bootloop |
 | **No TEE** | `enable_tee=false`, `tee_activation=false` | Simplest build; no TEE services |
 
-**Default recommendation**: Safe mode (`enable_tee=true, tee_activation=false`) unless you specifically need TEE-activated features.
+**Default recommendation:** Safe mode unless you specifically need TEE-activated features.
 
 ---
 
 ## Before Flashing
 
-1. **Battery >= 70%** — Critical to avoid flashing with low battery
-2. **Backup stock `vendor_boot.img`** — Save the original image for rollback
-3. **Verify SHA256 checksum** of stock `vendor_boot.img`
-4. **Backup stock `vbmeta*.img`** — Optional, for verified boot rollback
+1. **Charge battery to ≥ 70%** — critical to avoid flashing with low battery
+2. **Backup stock `vendor_boot.img`** — save the original for rollback
+3. **Verify SHA256 checksum** of stock `vendor_boot.img` before flashing
+4. **Backup stock `vbmeta*.img`** — optional, for verified boot rollback
 5. **Have mtkclient or SP Flash Tool ready** for recovery flashing
-
-### TEE Mode Selection Before Flashing
-
-- **Safe mode** (recommended): Proceed with build as-is
-- **TEE Active**: Ensure compatibility; have stock vendor_boot backup ready
-- **No TEE**: Set `enable_tee=false` in build configuration
 
 ---
 
-## Flash
+## Non-Destructive Testing (Recommended First)
 
-- `mtk w vendor_boot_a twrp_lxx521_v3.2.0-stable.img` → `mtk reset`
-- **Do NOT** flash to recovery partition.
-- Flash only to `vendor_boot_a` (or `vendor_boot_b` if applicable).
+**Test recovery without flashing:**
+
+```bash
+# Boot to fastboot mode
+adb reboot fastboot
+
+# Temporarily boot TWRP (does not flash)
+fastboot boot twrp_lxx521_v3.2.0-stable.img
+
+# If TWRP boots successfully, proceed to flash
+# If bootloop, flash stock vendor_boot.img to recover
+```
+
+**Flash to vendor_boot_a (mtkclient):**
+
+```bash
+python mtk.py w vendor_boot_a twrp_lxx521_v3.2.0-stable.img
+python mtk.py reset
+```
+
+**Recovery (if bootloop):**
+
+```bash
+python mtk.py w vendor_boot_a vendor_boot_stock.img
+python mtk.py reset
+```
 
 ---
 
@@ -49,18 +77,16 @@ Before flashing, decide on TEE mode:
 |---|------|-----------------|--------------|
 | 1 | Phone boots into TWRP | TWRP UI, no bootloop | Bootloop → flash stock `vendor_boot.img` |
 | 2 | Touch works | Responsive | TWRP touch missing / digitizer issue |
-| 3 | **Internal Storage** | Shows real GB, **NOT 0MB** | 0MB = TEE mismatch → try different TEE mode |
+| 3 | **Internal Storage** | Shows real GB, **NOT 0MB** | 0MB = TEE mismatch → try Safe mode |
 | 4 | **FBE decrypt** | Files visible in Internal Storage | Data not decrypted → must use Safe mode |
 | 5 | Backup / Restore | Works to SD / OTG | Feature broken / storage not mounted |
-| 6 | ADB sideload | `adb sideload` works | Sideload not supported on this build |
-| 7 | OTG mount | USB stick accessible | USB storage init missing |
+| 6 | ADB sideload | `adb sideload` works | Not supported on this build |
+| 7 | OTG mount | USB stick accessible | Storage init missing |
 | 8 | Reboot to system | Boots back to Android | Bootchain broken / TEE conflict |
 
 ---
 
-## 🔐 TEE Status Check (from shell / TWRP terminal)
-
-After flashing, verify TEE status:
+## TEE Status Check (from shell / TWRP terminal)
 
 ```bash
 # Verify teed running
@@ -72,7 +98,7 @@ getprop | grep keymint
 getprop | grep gatekeeper
 ```
 
-### Expected Results by TEE Mode:
+### Expected Results by TEE Mode
 
 **Safe mode** (`enable_tee=true, tee_activation=false`):
 - `getprop | grep -i trustkernel` — may show HAL service names (safe)
@@ -95,7 +121,6 @@ getprop | grep gatekeeper
 
 ```bash
 # Pull recovery log
-adb shell > /tmp/recovery.log 2>&1
 adb pull /tmp/recovery.log
 
 # TEE-specific log (if available)
@@ -111,8 +136,8 @@ If internal storage shows **0MB** or decryption fails:
 
 ```bash
 # Re-flash with stock vendor_boot to recover
-mtk w vendor_boot_a vendor_boot_stock.img
-mtk reset
+python mtk.py w vendor_boot_a vendor_boot_stock.img
+python mtk.py reset
 
 # Or try different TEE mode:
 # - Safe mode: enable_tee=true, tee_activation=false
