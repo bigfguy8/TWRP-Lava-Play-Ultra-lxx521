@@ -48,11 +48,10 @@ permissions:
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 6G
-  _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
-  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
-  GOMEMLIMIT: "6GiB"
-  GOMAXPROCS: "2"
+  CCACHE_MAXSIZE: 4G
+  _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
+  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx2g"
+  GOMEMLIMIT: "3GiB"
   GOGC: "50"
 
 jobs:
@@ -115,12 +114,16 @@ jobs:
 
           # Configure swap space (8 GB) to prevent OOM killer during Soong bootstrap
           echo "=== CONFIGURING SWAP SPACE ==="
-          if [ ! -f /swapfile ]; then
-            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
-            sudo chmod 600 /swapfile
-            sudo mkswap /swapfile
+          if ! swapon --show | grep -q /swapfile; then
+            if [ ! -f /swapfile ]; then
+              sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+              sudo chmod 600 /swapfile
+              sudo mkswap /swapfile
+            fi
+            sudo swapon /swapfile 2>/dev/null || echo "Swap already active or swapon failed (non-fatal)"
+          else
+            echo "Swap already active on /swapfile"
           fi
-          sudo swapon /swapfile
           free -h
 
           # Report major directory sizes (ignore errors for non-existent paths)
@@ -290,12 +293,11 @@ jobs:
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 6G
+          CCACHE_MAXSIZE: 4G
           USE_CCACHE: 1
-          GOMEMLIMIT: "6GiB"
-          GOMAXPROCS: "2"
+          GOMEMLIMIT: "3GiB"
           GOGC: "50"
-          _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
+          _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
         run: |
           set -x
           export ALLOW_MISSING_DEPENDENCIES=true
