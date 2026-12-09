@@ -336,7 +336,7 @@ jobs:
 
           echo "=== STARTING BUILD ==="
           set +e
-          stdbuf -oL -eL mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
+          stdbuf -oL -eL bash -c "mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log"
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
 
@@ -345,16 +345,16 @@ jobs:
           if [ "$BUILD_STATUS" -ne 0 ]; then
             echo "::error::Build failed with exit code $BUILD_STATUS"
             echo "=== CAPTURING FAILURE LOGS ==="
-            tail -100 /tmp/build.log || true
+            [ -f /tmp/build.log ] && tail -100 /tmp/build.log || true
             echo "=== DISK SPACE AFTER BUILD FAILURE ==="
-            df -h /
+            df -h / 2>/dev/null || true
             echo "=== CHECKING FOR PARTIAL IMAGES ==="
-            find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
+            [ -d out/ ] && find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
             exit $BUILD_STATUS
           fi
 
           echo "=== Built Images ==="
-          find out/ -name "*.img" -exec ls -lh {} \;
+          [ -d out/ ] && find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
 
           echo "=== CCACHE STATS (AFTER BUILD) ==="
           ccache -s || true
