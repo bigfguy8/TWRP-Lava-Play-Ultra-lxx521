@@ -336,7 +336,8 @@ jobs:
 
           echo "=== STARTING BUILD ==="
           set +e
-          stdbuf -oL -eL bash -c "mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log"
+          set -o pipefail
+          mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | stdbuf -oL -eL tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
 
