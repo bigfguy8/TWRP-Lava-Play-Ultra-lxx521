@@ -35,15 +35,25 @@ on:
         description: 'Skip independent verify job (faster, less safe)'
         type: boolean
         default: false
+      build_parallelism:
+        description: 'Build parallelism (-j flag for mka)'
+        type: choice
+        default: '-j1'
+        options:
+          - '-j1'
+          - '-j2'
+          - '-j4'
+          - '-j8'
 
 permissions:
   contents: write
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 10G
+  CCACHE_MAXSIZE: 6G
   _JAVA_OPTIONS: "-Xmx3g"
   JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3g"
+  CCACHE_MAXSIZE: 6G
 
 jobs:
   build:
@@ -55,6 +65,7 @@ jobs:
       ENABLE_TEE: ${{ github.event.inputs.enable_tee || 'true' }}
       TEE_ACTIVATION: ${{ github.event.inputs.tee_activation || 'false' }}
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
+      BUILD_PARALLELISM: ${{ github.event.inputs.build_parallelism || '-j1' }}
     outputs:
       artifact_name: ${{ steps.prepare_artifact.outputs.artifact_name }}
       sha256: ${{ steps.prepare_artifact.outputs.sha256 }}
@@ -245,7 +256,7 @@ jobs:
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 10G
+          CCACHE_MAXSIZE: 6G
           USE_CCACHE: 1
         run: |
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -256,7 +267,7 @@ jobs:
           lunch $LUNCH_TARGET
           
           echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage -j2
+          mka recoveryimage vendorbootimage ${{ env.BUILD_PARALLELISM }}
           
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
