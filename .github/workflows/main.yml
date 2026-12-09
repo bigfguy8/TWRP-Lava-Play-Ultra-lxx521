@@ -295,14 +295,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/ccache
-          key: ccache-${{ env.TWRP_BRANCH }}-${{ github.run_id }}
+          key: ccache-${{ env.TWRP_BRANCH }}-lxx521-vendorboot
           restore-keys: |
-            ccache-${{ env.TWRP_BRANCH }}-
+            ccache-${{ env.TWRP_BRANCH }}-lxx521-
 
       - name: Build TWRP
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
+          CCACHE_EXEC: $(command -v ccache || true)
           CCACHE_MAXSIZE: 4G
           USE_CCACHE: 1
           GOMEMLIMIT: "3GiB"
@@ -325,9 +326,12 @@ jobs:
           free -h
           df -h /
 
+          echo "=== CCACHE STATS (BEFORE BUILD) ==="
+          ccache -s || true
+
           echo "=== STARTING BUILD ==="
           set +e
-          mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
+          stdbuf -oL -eL mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
 
@@ -346,6 +350,14 @@ jobs:
 
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
+
+          echo "=== CCACHE STATS (AFTER BUILD) ==="
+          ccache -s || true
+
+          echo "=== FLUSHING FILESYSTEM BUFFERS ==="
+          sync
+
+          echo "=== vendor_boot.img SIZE VERIFICATION ==="
 
           echo "=== vendor_boot.img SIZE VERIFICATION ==="
           VENDOR_BOOT_IMG=$(find workspace/out/target/product/lxx521 -name "vendor_boot.img" -type f | head -1)
