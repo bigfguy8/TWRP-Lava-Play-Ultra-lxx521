@@ -327,7 +327,7 @@ jobs:
 
           echo "=== STARTING BUILD ==="
           set +e
-          mka recoveryimage vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
+          mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
 
@@ -346,6 +346,18 @@ jobs:
 
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
+
+          echo "=== vendor_boot.img SIZE VERIFICATION ==="
+          VENDOR_BOOT_IMG=$(find workspace/out/target/product/lxx521 -name "vendor_boot.img" -type f | head -1)
+          if [ -z "$VENDOR_BOOT_IMG" ]; then
+            echo "::error::vendor_boot.img not found"
+            exit 1
+          fi
+          VENDOR_BOOT_SIZE=$(stat -c '%s' "$VENDOR_BOOT_IMG")
+          echo "vendor_boot.img: $VENDOR_BOOT_SIZE bytes ($((VENDOR_BOOT_SIZE / 1024 / 1024)) MiB)"
+          [ "$VENDOR_BOOT_SIZE" -gt 0 ] || { echo "::error::vendor_boot.img size is zero"; exit 1; }
+          [ "$VENDOR_BOOT_SIZE" -le 67108864 ] || { echo "::error::vendor_boot.img too big: $VENDOR_BOOT_SIZE bytes (max 67108864 / 64 MiB)"; exit 1; }
+          echo "vendor_boot.img size check PASSED"
 
       - name: Capture Failure Logs (if build failed)
         if: always()
