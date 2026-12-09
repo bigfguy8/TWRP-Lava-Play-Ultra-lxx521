@@ -321,7 +321,7 @@ jobs:
 
           echo "=== STARTING BUILD ==="
           set +e
-          mka recoveryimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
+          mka recoveryimage vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
 
