@@ -266,9 +266,9 @@ jobs:
             echo '{}' > out/target/product/lxx521/system/etc/task_profiles.json
           fi
 
-          echo "Starting build with -j1..."
+          echo "Starting build with -j4..."
           set -o pipefail
-          mka vendorbootimage -j1 2>&1 | stdbuf -oL -eL tee /tmp/build.log
+          mka vendorbootimage -j4 2>&1 | stdbuf -oL -eL tee /tmp/build.log
           
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
