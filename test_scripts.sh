@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local test script for TWRP build utilities
 # Run this to verify the Python scripts work correctly
+# Requires: bash, python3, libarchive-tools (bsdtar)
 
 set -euo pipefail
 
@@ -54,16 +55,16 @@ echo "Verified CPIO size: $(stat -c%s /tmp/verify_test.cpio) bytes"
 echo ""
 echo "--- Verifying round-trip integrity ---"
 if cmp -s test.cpio test_decoded.cpio; then
-    echo "✓ encode -> decode: IDENTICAL"
+    echo "OK - encode -> decode: IDENTICAL"
 else
-    echo "✗ encode -> decode: MISMATCH"
+    echo "FAIL - encode -> decode: MISMATCH"
     exit 1
 fi
 
 if cmp -s test.cpio /tmp/verify_test.cpio; then
-    echo "✓ encode -> verify: IDENTICAL"
+    echo "OK - encode -> verify: IDENTICAL"
 else
-    echo "✗ encode -> verify: MISMATCH"
+    echo "FAIL - encode -> verify: MISMATCH"
     exit 1
 fi
 
@@ -79,9 +80,9 @@ python3 "$SCRIPT_DIR/.github/scripts/decode_lz4.py" test_large.lz4 test_large_de
 python3 "$SCRIPT_DIR/.github/scripts/verify_cpio.py" test_large.lz4 64 /tmp/verify_large.cpio
 
 if cmp -s test_large.cpio test_large_decoded.cpio && cmp -s test_large.cpio /tmp/verify_large.cpio; then
-    echo "✓ Large data round-trip: OK"
+    echo "OK - Large data round-trip: PASS"
 else
-    echo "✗ Large data round-trip: FAILED"
+    echo "FAIL - Large data round-trip: FAILED"
     exit 1
 fi
 

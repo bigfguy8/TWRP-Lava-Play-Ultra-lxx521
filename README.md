@@ -2,27 +2,25 @@
 
 **Unofficial TWRP recovery for the Lava Play Ultra 5G (LXX521), powered by MediaTek MT6878 (Dimensity 7300) and Android 15.**
 
-<a href="https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml">
- <img src="https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml/badge.svg" alt="Build Status">
-</a>
+[![Build Status](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml/badge.svg)](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml)
 
 ---
 
-## ⚠️ Critical Warning
+## Critical Warning
 
 **This is an unofficial recovery. Proceed at your own risk.**
 
-- **Unlocking the bootloader will erase all user data** on the device.
-- **Flashing an incorrect image can bootloop or hard-brick your device.**
-- **Always keep a backup of your stock `vendor_boot.img`** before flashing any custom recovery.
+- Unlocking the bootloader will erase all user data on the device.
+- Flashing an incorrect image can bootloop or hard-brick your device.
+- Always keep a backup of your stock `vendor_boot.img` before flashing any custom recovery.
 - **NEVER flash** the following partitions under any circumstances: `preloader`, `nvram`, `nvdata`, `modem`, `persist`. Flashing these can permanently damage the device.
 - TEE mode selection is critical: flashing the wrong TEE configuration can result in data loss or bootloops.
 
 ---
 
-## 📦 TEE Modes
+## TEE Modes
 
-The build supports three TEE configuration modes. Choose the one that matches your use case:
+The build supports three TEE configuration modes:
 
 | Mode | Description | Use Case |
 |------|-------------|----------|
@@ -32,7 +30,7 @@ The build supports three TEE configuration modes. Choose the one that matches yo
 
 ---
 
-## 🏷️ Releases & Build Options
+## Releases
 
 | Version | Base | TEE Mode | Status | Download |
 |---------|------|----------|--------|----------|
@@ -43,36 +41,48 @@ The build supports three TEE configuration modes. Choose the one that matches yo
 
 ### Build Configuration (GitHub Actions)
 
-The build is driven by `.github/workflows/main.yml` with the following options:
+The build is driven by `.github/workflows/main.yml`:
 
-- **`enable_tee`** — Inject TEE files (TrustKernel TEE binaries/libraries). Default: `true`.
-- **`tee_activation`** — Replace `init.recovery` with TEE-active version. Requires `enable_tee=true`. Default: `false` (Safer).
-- **`twrp_branch`** — TWRP manifest branch. Options: `twrp-12.1`, `twrp-14`, `twrp-14.1`. Default: `twrp-14.1`.
-- **`create_release`** — Automatically create a GitHub release after a successful build.
+- `enable_tee` — Inject TEE files (TrustKernel TEE binaries/libraries). Default: `true`.
+- `tee_activation` — Replace `init.recovery` with TEE-active version. Requires `enable_tee=true`. Default: `false` (Safer).
+- `twrp_branch` — TWRP manifest branch. Options: `twrp-12.1`, `twrp-14`, `twrp-14.1`. Default: `twrp-14.1`.
+- `create_release` — Automatically create a GitHub release after a successful build.
 
 ---
 
-## 🚀 Installation & Flashing
+## Installation & Flashing
 
 1. **Backup your stock `vendor_boot.img`** and verify its SHA256 checksum.
 2. Ensure battery is at least **70% charged**.
 3. Boot into fastboot mode: `adb reboot fastboot`.
-4. Flash the recovery using **mtkclient**:
+4. Flash the recovery:
 
 ```bash
-# Flash vendor_boot partition (TWRP is flashed to vendor_boot)
+# Method A: mtkclient (recommended)
 python mtk.py w vendor_boot_a twrp_lxx521_<VERSION>.img
 python mtk.py reset
+
+# Method B: fastboot
+fastboot flash vendor_boot_a twrp_lxx521_<VERSION>.img
+fastboot reboot recovery
+
+# Method C: SP Flash Tool
+# 1. Open SPFlashToolV6.exe as admin
+# 2. Choose -> MT6878_Android_scatter.xml
+# 3. Set vendor_boot_a -> twrp_lxx521_<VERSION>.img
+# 4. Tick ONLY vendor_boot_a -> Download
+# 5. Phone OFF -> Vol+ + Vol- -> USB
+```
 
 ---
 
 ## FBE Decryption (v3.2+)
 
-When `enable_tee=true`, the build now injects `prepdecrypt.sh` and
+When `enable_tee=true`, the build injects `prepdecrypt.sh` and
 `init.recovery.trustkernel.rc` into the recovery ramdisk. On boot,
 TWRP runs `prepdecrypt.sh` before `Decrypt_Data()` — mounting the
 stock vendor partition and starting the TrustKernel TEE stack
-(teed → KeyMint 3.0 → Gatekeeper) so file-based encryption can
+(teed -> KeyMint 3.0 -> Gatekeeper) so file-based encryption can
 access the keystore.
 
 **Flash:**
@@ -87,12 +97,22 @@ fastboot reboot recovery
 ```
 
 **Verify from TWRP ADB shell:**
-```
-getprop | grep trustkernel # vendor.trustkernel.ready=true
-getprop | grep teed # init.svc.teed=running
-getprop | grep keymint # init.svc.vendor.keymint-...=running
-getprop | grep gatekeeper # init.svc.vendor.gatekeeper=running
+```bash
+getprop | grep trustkernel    # vendor.trustkernel.ready=true
+getprop | grep teed          # init.svc.teed=running
+getprop | grep keymint       # init.svc.vendor.keymint-...=running
+getprop | grep gatekeeper    # init.svc.vendor.gatekeeper=running
 ```
 
-TWRP UI: Install → Select Storage → Internal Storage should show
+TWRP UI: Install -> Select Storage -> Internal Storage should show
 real GB, not 0 MB.
+
+---
+
+## Testing
+
+See [TESTING.md](TESTING.md) for the full test matrix.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
