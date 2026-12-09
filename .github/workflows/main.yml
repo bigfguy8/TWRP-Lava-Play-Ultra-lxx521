@@ -266,11 +266,29 @@ jobs:
             echo '{}' > out/target/product/lxx521/system/etc/task_profiles.json
           fi
 
-          echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage -j2
+          echo "Starting build with -j1..."
+          set -o pipefail
+          mka vendorbootimage -j1 2>&1 | stdbuf -oL -eL tee /tmp/build.log
           
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
+
+      - name: Capture Failure Logs (if build failed)
+        if: failure()
+        run: |
+          mkdir -p failure_logs
+          cp /tmp/build.log failure_logs/build.log 2>/dev/null || true
+          tail -n 200 /tmp/build.log > failure_logs/build-tail.log 2>/dev/null || true
+          ls -lh failure_logs/ || true
+
+      - name: Upload Build Log Artifact (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failed-logs-${{ github.run_id }}
+          path: failure_logs/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Locate Build Tools
         working-directory: workspace
@@ -479,7 +497,7 @@ jobs:
   release:
     name: Create Release
     needs: [build, verify]
-    if: ${{ (github.event.inputs.create_release == 'true' || github.event_name == 'push') && github.event.inputs.skip_verify != 'true' }}
+    if: ${{ github.event.inputs.create_release == 'true' && github.event.inputs.skip_verify != 'true' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Download Artifact
