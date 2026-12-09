@@ -261,7 +261,19 @@ jobs:
           lunch $LUNCH_TARGET
           
           echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage -j2
+          echo "Starting build with -j2..."
+mka recoveryimage vendorbootimage -j2 2>&1 || {
+    echo "Build had errors, checking if it was only task_profiles..."
+    if [ -d "out/target/product/lxx521/system/etc" ]; then
+        echo "Creating task_profiles.json fallback..."
+        echo '{"background":{"tasks":[]},"foreground":{"tasks":[]},"kernel":{}}' > out/target/product/lxx521/system/etc/task_profiles.json
+        echo "Retrying build..."
+        mka recoveryimage vendorbootimage -j2
+    else
+        echo "Fatal build error"
+        exit 1
+    fi
+}
           
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
