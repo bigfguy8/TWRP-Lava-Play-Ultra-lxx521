@@ -316,19 +316,21 @@ jobs:
           df -h /
 
           echo "=== STARTING BUILD ==="
-          mka recoveryimage vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
-
+          set +e
+          mka recoveryimage ${{ env.BUILD_PARALLELISM }} 2>&1 | tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+
           echo "Build exit code: $BUILD_STATUS"
 
           if [ "$BUILD_STATUS" -ne 0 ]; then
             echo "::error::Build failed with exit code $BUILD_STATUS"
             echo "=== CAPTURING FAILURE LOGS ==="
             tail -100 /tmp/build.log || true
-            echo "=== dmesg OOM CHECK ==="
-            dmesg | grep -i -E "oom|killed|out of memory" | tail -20 || echo "No OOM messages in dmesg"
             echo "=== DISK SPACE AFTER BUILD FAILURE ==="
             df -h /
+            echo "=== CHECKING FOR PARTIAL IMAGES ==="
+            find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
             exit $BUILD_STATUS
           fi
 
@@ -336,18 +338,26 @@ jobs:
           find out/ -name "*.img" -exec ls -lh {} \;
 
       - name: Capture Failure Logs (if build failed)
-        if: failure()
+        if: always()
         run: |
           echo "=== BUILD FAILURE LOG CAPTURE ==="
-          if [ -f workspace/tmp/build.log ]; then
-            cat workspace/tmp/build.log | tail -200 || true
-          elif [ -f /tmp/build.log ]; then
+          if [ -f /tmp/build.log ]; then
+            echo "=== BUILD LOG (tail 200 lines) ==="
             cat /tmp/build.log | tail -200 || true
           fi
           echo "=== dmesg ==="
-          dmesg | tail -50 || true
+          dmesg | tail -50 2>/dev/null || echo "dmesg not permitted"
           echo "=== disk space ==="
           df -h /
+
+      - name: Upload Build Log Artifact (on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_id }}
+          path: /tmp/build.log
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Locate Build Tools
         working-directory: workspace
