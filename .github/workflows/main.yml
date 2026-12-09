@@ -258,7 +258,7 @@ jobs:
           
           LUNCH_TARGET="twrp_lxx521-ap2a-eng"
           echo "Trying lunch target: $LUNCH_TARGET"
-          lunch $LUNCH_TARGET
+          lunch "$LUNCH_TARGET"
           
           # Create task_profiles.json before build (twrp-14.1 minimal build expects it)
           mkdir -p out/target/product/lxx521/system/etc
@@ -434,7 +434,7 @@ jobs:
           cp /tmp/vendor_boot.img /tmp/artifact/
           cp /tmp/ramdisk01_final.lz4 /tmp/artifact/ramdisk01.lz4
           cp stock-files/dtb.img /tmp/artifact/
-          cp /tmp/verify_root/init.recovery.mt6878.rc /tmp/artifact/ 2>/dev/null || true
+          cp /tmp/verify_root/init.recovery.mt6878.rc /tmp/artifact/ 2>/dev/null || echo "::warning::init.recovery.mt6878.rc missing from verify_root (continuing)"
           
           cd /tmp/artifact
           sha256sum vendor_boot.img > SHA256SUMS

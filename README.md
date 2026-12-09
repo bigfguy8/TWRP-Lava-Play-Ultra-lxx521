@@ -116,3 +116,19 @@ See [TESTING.md](TESTING.md) for the full test matrix.
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Build & verification status
+
+- Branch `decrypt-upgrade`, build `v3.2.2-decrypt`, inputs: `enable_tee=true`, `tee_activation=false`, `create_release=false` (no automatic GitHub Release).
+- Device: LAVA LXX521 (MT6878), active slot `_a` (verify with `fastboot getvar current-slot` / `adb shell getprop ro.boot.slot_suffix`), target partition `vendor_boot_a` = 67,108,864 bytes (64 MiB), boot image Header v4 (`VNDRBOOT`).
+- CI checks are **single non-polling inspections** (rate limit once, run once, jobs once) — never loop/sleep-poll GitHub Actions.
+- **Physical device testing is still PENDING.** A green CI build only proves the image packs; boot/decrypt must be verified on hardware (see TESTING.md).
+
+## Safe device-testing rules
+
+- **Stock backups (0444 rule):** before any write, save stock `vendor_boot_<slot>` plus `vbmeta*` to `~/stock_backups_0444` (chmod 0444, read-only) and `/sdcard/Download/lxx521_stock_backups`; record SHA256 checksums; never overwrite or delete them.
+- **RAM-only first:** `fastboot boot vendor_boot.img` (after `adb reboot bootloader`) — never `fastboot flash` as a first test, never `dd` to block devices.
+- **Gating:** stop if battery/artifact/header/SHA256 checks fail, the bootloader is locked (`ro.boot.flash.locked=1` / boot rejected), or Internal Storage shows 0MB. Never run `fastboot flashing unlock` unless explicitly authorized (it wipes userdata).
+- Only flash `vendor_boot_<active-slot>` after a successful RAM boot; never flash `preloader`, `nvram`, `nvdata`, `modem`, `persist`.
