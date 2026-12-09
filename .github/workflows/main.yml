@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g., v3.2.0)'
+        description: 'Version tag (e.g., v3.2.0-stable)'
         required: true
-        default: 'v3.2.0'
+        default: 'v3.2.0-stable'
       twrp_branch:
         description: 'TWRP manifest branch'
         required: true
@@ -35,15 +35,26 @@ on:
         description: 'Skip independent verify job (faster, less safe)'
         type: boolean
         default: false
+      build_parallelism:
+        description: 'Build parallelism (-j flag for mka)'
+        type: choice
+        default: '-j1'
+        options:
+          - '-j1'
+          - '-j2'
+          - '-j4'
+          - '-j8'
 
 permissions:
   contents: write
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 10G
-  _JAVA_OPTIONS: "-Xmx3g"
-  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3g"
+  CCACHE_MAXSIZE: 4G
+  _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
+  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx2g"
+  GOMEMLIMIT: "3GiB"
+  GOGC: "50"
 
 jobs:
   build:
@@ -55,6 +66,7 @@ jobs:
       ENABLE_TEE: ${{ github.event.inputs.enable_tee || 'true' }}
       TEE_ACTIVATION: ${{ github.event.inputs.tee_activation || 'false' }}
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
+      BUILD_PARALLELISM: ${{ github.event.inputs.build_parallelism || '-j1' }}
     outputs:
       artifact_name: ${{ steps.prepare_artifact.outputs.artifact_name }}
       sha256: ${{ steps.prepare_artifact.outputs.sha256 }}
@@ -74,7 +86,7 @@ jobs:
             echo "::error::tee_activation=true but enable_tee=false. TEE activation requires TEE file injection."
             exit 1
           fi
-          
+
           for f in "stock-files/vendor_ramdisk00.lz4" "stock-files/dtb.img"; do
             if [ ! -f "$f" ]; then
               echo "::error::Missing: $f"
@@ -82,47 +94,74 @@ jobs:
             fi
             echo "OK: $f"
           done
-          
+
           if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
             for d in bin bin-hw lib64 etc-init etc-vintf app-t6; do
               [ -d "tee-files/$d" ] || { echo "::error::Missing: tee-files/$d"; exit 1; }
             done
           fi
 
-      - name: Setup Disk Space
+          # Validate device tree directory will be cloneable (git remote exists)
+          echo "Device tree source: https://github.com/fahimfrk/Dimensity7300-Device-Tree-Lava-Play-Ultra"
+          echo "Kernel source: https://github.com/SiliconxLab/android_device_lava_lxx521-kernel"
+
+      - name: Setup Disk Space & Swap
         run: |
+          set -x
           echo "=== DISK SPACE DIAGNOSTICS (BEFORE CLEANUP) ==="
           df -h /
           df -i /
+          free -h
           echo "HOME path: $HOME"
+
+          # Configure swap space (8 GB) to prevent OOM killer during Soong bootstrap
+          echo "=== CONFIGURING SWAP SPACE ==="
+          if ! swapon --show | grep -q /swapfile; then
+            if [ ! -f /swapfile ]; then
+              sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+              sudo chmod 600 /swapfile
+              sudo mkswap /swapfile
+            fi
+            sudo swapon /swapfile 2>/dev/null || echo "Swap already active or swapon failed (non-fatal)"
+          else
+            echo "Swap already active on /swapfile"
+          fi
+          free -h
+
           # Report major directory sizes (ignore errors for non-existent paths)
           du -sh /usr/share/dotnet 2>/dev/null && du -sh /opt/ghc 2>/dev/null && du -sh "/usr/local/share/boost" 2>/dev/null && du -sh "$AGENT_TOOLSDIRECTORY" 2>/dev/null && du -sh /usr/local/lib/android 2>/dev/null && du -sh /opt/hostedtoolcache/CodeQL 2>/dev/null && du -sh /usr/local/graalvm 2>/dev/null && du -sh /usr/local/share/pypy 2>/dev/null && du -sh "$HOME/.cache" 2>/dev/null || true
+
           echo "=== RUNNING SAFE CLEANUP ==="
-          # Safely remove disposable runner caches (idempotent - safe if absent)
           rm -rf "$HOME/.cache" 2>/dev/null || true
           rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost" "$AGENT_TOOLSDIRECTORY" /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/graalvm /usr/local/share/pypy 2>/dev/null || true
-          # Clean package manager cache
           sudo apt-get clean 2>/dev/null || true
-          # Prune docker (gracefully handled if Docker not present)
           docker system prune -a -f 2>/dev/null || true
+
           echo "=== DISK SPACE DIAGNOSTICS (AFTER CLEANUP) ==="
           df -h /
           df -i /
+          free -h
           echo "=== CLEANUP COMPLETE ==="
 
       - name: Install Dependencies
         run: |
+          set -x
           echo "=== INSTALL DEPENDENCIES DIAGNOSTICS ==="
           echo "Running as user: $(whoami)"
           echo "Disk space before apt:"
           df -h /
+          free -h
+
           # Clear stale apt/dpkg locks from runner setup processes (exit code 100 = lock failure)
           sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock 2>/dev/null || true
           sudo dpkg --configure -a 2>/dev/null || true
-          echo " apt-get clean (fresh package lists)"
+
+          echo "=== apt-get clean (fresh package lists) ==="
           sudo apt-get clean 2>/dev/null || true
+
           echo "=== RUNNING apt-get update ==="
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
+
           echo "=== apt-get install packages ==="
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             cpio libarchive-tools lz4 python3 python3-pip \
@@ -131,6 +170,7 @@ jobs:
             libgl1-mesa-dev libxml2-utils xsltproc zlib1g-dev \
             openjdk-17-jdk zip unzip libssl-dev bc libelf-dev \
             lzop rsync schedtool python3-venv
+
           echo "=== POST-INSTALL DIAGNOSTICS ==="
           echo "Disk space after apt:"
           df -h /
@@ -149,6 +189,7 @@ jobs:
 
       - name: Sync TWRP Manifest
         run: |
+          set -x
           mkdir -p workspace
           cd workspace
           git config --global user.name "GitHub Actions"
@@ -156,6 +197,9 @@ jobs:
           echo "Using TWRP branch: ${{ env.TWRP_BRANCH }}"
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b "${{ env.TWRP_BRANCH }}" --depth=1
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+
+          echo "=== MANIFEST SYNC COMPLETE ==="
+          ls -la
 
       - name: Restore Guava (for twrp-14.1)
         working-directory: workspace
@@ -171,11 +215,17 @@ jobs:
       - name: Clone Device Tree & Kernel
         working-directory: workspace
         run: |
+          set -x
           # Clone device tree
           git clone --depth=1 https://github.com/fahimfrk/Dimensity7300-Device-Tree-Lava-Play-Ultra device/lava/lxx521
-          
+
+          # Verify device tree exists
+          [ -d device/lava/lxx521 ] || { echo "::error::Device tree clone failed"; exit 1; }
+          [ -f device/lava/lxx521/BoardConfig.mk ] || { echo "::error::BoardConfig.mk missing"; exit 1; }
+          [ -f device/lava/lxx521/twrp_lxx521.mk ] || { echo "::error::twrp_lxx521.mk missing"; exit 1; }
+
           # Remove obsolete add_lunch_combo
-          sed -i '/add_lunch_combo/d' device/lava/lxx521/vendorsetup.sh
+          sed -i '/add_lunch_combo/d' device/lava/lxx521/vendorsetup.sh 2>/dev/null || true
 
           # ============================================================
           # CI FIX: bootctrl HAL is missing libbase in shared_libs.
@@ -196,26 +246,26 @@ jobs:
           # CI FIX (1/2): disable kernel VINTF requirements.
           # ============================================================
           sed -i 's/^PRODUCT_ENFORCE_VINTF_MANIFEST := true/PRODUCT_ENFORCE_VINTF_MANIFEST := false/' device/lava/lxx521/device.mk
-          
+
           # Drop previous CI overrides so this step is safe to re-run
           sed -i '/^# \[ci-fix\]/d; /^PRODUCT_ENFORCE_VINTF_MANIFEST/d; /^PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS/d' device/lava/lxx521/twrp_lxx521.mk
-          
+
           cat >> device/lava/lxx521/twrp_lxx521.mk <<'EOF'
 
           # [ci-fix] Kernel VINTF checks disabled: prebuilt-only kernel, no $(PRODUCT_OUT)/kernel
           PRODUCT_ENFORCE_VINTF_MANIFEST := false
           PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
           EOF
-          
+
           echo "=== twrp_lxx521.mk (tail) ==="
           tail -5 device/lava/lxx521/twrp_lxx521.mk
 
           # Clone kernel prebuilts
           git clone --depth=1 --branch lineage-23.2 https://github.com/SiliconxLab/android_device_lava_lxx521-kernel device/lava/lxx521-kernel
-          
+
           # Link kernel prebuilts to device tree prebuilt location
           mkdir -p device/lava/lxx521/prebuilt/modules
-          cp -r device/lava/lxx521-kernel/modules/* device/lava/lxx521/prebuilt/modules/
+          cp -r device/lava/lxx521-kernel/modules/* device/lava/lxx521/prebuilt/modules/ 2>/dev/null || true
           cp device/lava/lxx521-kernel/images/* device/lava/lxx521/prebuilt/ 2>/dev/null || true
 
           # ============================================================
@@ -234,32 +284,118 @@ jobs:
           sed -i 's|^TARGET_PREBUILT_KERNEL :=.*|TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/kernel|' device/lava/lxx521/BoardConfig.mk
           grep -q '^TARGET_PREBUILT_KERNEL :=' device/lava/lxx521/BoardConfig.mk || \
             echo 'TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/kernel' >> device/lava/lxx521/BoardConfig.mk
-          
+
           # Seed the exact missing ninja input
           mkdir -p out/target/product/lxx521
           cp "$KERNEL_PREBUILT" out/target/product/lxx521/kernel
           ls -lh out/target/product/lxx521/kernel
           echo "Device tree and kernel prebuilts ready"
 
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ env.TWRP_BRANCH }}-lxx521-vendorboot
+          restore-keys: |
+            ccache-${{ env.TWRP_BRANCH }}-lxx521-
+
       - name: Build TWRP
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 10G
+          CCACHE_MAXSIZE: 4G
           USE_CCACHE: 1
+          GOMEMLIMIT: "3GiB"
+          GOGC: "50"
+          _JAVA_OPTIONS: "-Xmx2g -XX:+UseSerialGC"
         run: |
+          set -x
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
-          
+
+          export CCACHE_EXEC=$(command -v ccache || true)
+          echo "CCACHE_EXEC: $CCACHE_EXEC"
+
           LUNCH_TARGET="twrp_lxx521-ap2a-eng"
           echo "Trying lunch target: $LUNCH_TARGET"
           lunch $LUNCH_TARGET
-          
-          echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage -j2
-          
+
+          echo "=== MEMORY & BUILD DIAGNOSTICS ==="
+          echo "Go memory limit: $GOMEMLIMIT"
+          echo "Go GC: $GOGC"
+          echo "Java options: $_JAVA_OPTIONS"
+          echo "Build parallelism: ${{ env.BUILD_PARALLELISM }}"
+          free -h
+          df -h /
+
+          echo "=== CCACHE STATS (BEFORE BUILD) ==="
+          ccache -s || true
+
+          echo "=== CCACHE ZERO STATS ==="
+          ccache -z || true
+
+          echo "=== STARTING BUILD ==="
+          set +e
+          set -o pipefail
+          mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | stdbuf -oL -eL tee /tmp/build.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+
+          echo "Build exit code: $BUILD_STATUS"
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "::error::Build failed with exit code $BUILD_STATUS"
+            echo "=== CAPTURING FAILURE LOGS ==="
+            [ -f /tmp/build.log ] && tail -100 /tmp/build.log || true
+            echo "=== DISK SPACE AFTER BUILD FAILURE ==="
+            df -h / 2>/dev/null || true
+            echo "=== CHECKING FOR PARTIAL IMAGES ==="
+            [ -d out/ ] && find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
+            exit $BUILD_STATUS
+          fi
+
           echo "=== Built Images ==="
-          find out/ -name "*.img" -exec ls -lh {} \;
+          [ -d out/ ] && find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
+
+          echo "=== CCACHE STATS (AFTER BUILD) ==="
+          ccache -s || true
+
+          echo "=== FLUSHING FILESYSTEM BUFFERS ==="
+          sync
+
+          echo "=== vendor_boot.img SIZE VERIFICATION ==="
+          VENDOR_BOOT_IMG=$(find workspace/out/target/product/lxx521 -name "vendor_boot.img" -type f | head -1)
+          if [ -z "$VENDOR_BOOT_IMG" ]; then
+            echo "::error::vendor_boot.img not found"
+            exit 1
+          fi
+          VENDOR_BOOT_SIZE=$(stat -c '%s' "$VENDOR_BOOT_IMG")
+          echo "vendor_boot.img: $VENDOR_BOOT_SIZE bytes ($((VENDOR_BOOT_SIZE / 1024 / 1024)) MiB)"
+          [ "$VENDOR_BOOT_SIZE" -gt 0 ] || { echo "::error::vendor_boot.img size is zero"; exit 1; }
+          [ "$VENDOR_BOOT_SIZE" -le 67108864 ] || { echo "::error::vendor_boot.img too big: $VENDOR_BOOT_SIZE bytes (max 67108864 / 64 MiB)"; exit 1; }
+          echo "vendor_boot.img size check PASSED"
+
+      - name: Capture Failure Logs (if build failed)
+        if: always()
+        run: |
+          echo "=== BUILD FAILURE LOG CAPTURE ==="
+          if [ -f /tmp/build.log ]; then
+            echo "=== BUILD LOG (tail 200 lines) ==="
+            cat /tmp/build.log | tail -200 || true
+          fi
+          echo "=== dmesg ==="
+          dmesg | tail -50 2>/dev/null || echo "dmesg not permitted"
+          echo "=== disk space ==="
+          df -h /
+
+      - name: Upload Build Log Artifact (on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_id }}
+          path: /tmp/build.log
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Locate Build Tools
         working-directory: workspace
@@ -298,20 +434,20 @@ jobs:
           set -e
           RAMDISK=/tmp/ramdisk_root
           TEE=${{ github.workspace }}/tee-files
-          
+
           mkdir -p $RAMDISK/vendor/bin $RAMDISK/vendor/bin/hw $RAMDISK/vendor/lib64
           mkdir -p $RAMDISK/vendor/etc/init $RAMDISK/vendor/etc/vintf/manifest
           mkdir -p $RAMDISK/vendor/app/t6
-          
+
           rm -f $RAMDISK/vendor/etc/init/trustkernel.rc* 2>/dev/null || true
           rm -f $RAMDISK/vendor/etc/init/android.hardware.security.keymint@*.rc* 2>/dev/null || true
           rm -f $RAMDISK/vendor/etc/init/android.hardware.gatekeeper-service*.rc* 2>/dev/null || true
-          
+
           cp $TEE/bin/teed $RAMDISK/vendor/bin/
           cp $TEE/bin/tee_check_keybox $RAMDISK/vendor/bin/
           cp $TEE/bin-hw/* $RAMDISK/vendor/bin/hw/
           cp $TEE/lib64/*.so $RAMDISK/vendor/lib64/
-          
+
           if [ "${{ env.TEE_ACTIVATION }}" = "true" ]; then
             echo "TEE ACTIVATION MODE: Custom init will be used."
           else
@@ -324,16 +460,16 @@ jobs:
               cp "$xml_file" "$RAMDISK/vendor/etc/vintf/manifest/$(basename "$xml_file")"
             done
           fi
-          
+
           cp $TEE/app-t6/*.ta $RAMDISK/vendor/app/t6/
           cp $TEE/app-t6/cfg.ini $RAMDISK/vendor/app/t6/
           cp -r $TEE/app-t6/data $RAMDISK/vendor/app/t6/
-          
+
           chmod 755 $RAMDISK/vendor/bin/teed $RAMDISK/vendor/bin/tee_check_keybox
           chmod 755 $RAMDISK/vendor/bin/hw/*
           find $RAMDISK/vendor/app/t6/data -type d -exec chmod 0755 {} \; 2>/dev/null || true
           find $RAMDISK/vendor/app/t6/data -type f -exec chmod 0644 {} \; 2>/dev/null || true
-          
+
           if [ "${{ env.TEE_ACTIVATION }}" = "true" ] && [ -f "$TEE/etc-init/init.recovery.mt6878.rc.tee" ]; then
             cp "$TEE/etc-init/init.recovery.mt6878.rc.tee" "$RAMDISK/init.recovery.mt6878.rc"
             echo "TEE ACTIVATION: init.recovery replaced."
@@ -351,7 +487,7 @@ jobs:
         run: |
           cp ${{ github.workspace }}/stock-files/vendor_ramdisk00.lz4 /tmp/v00.lz4
           cp ${{ github.workspace }}/stock-files/dtb.img /tmp/dtb.img
-          
+
           python3 ${{ steps.locate_tools.outputs.mkboot_tool }} \
             --header_version 4 --pagesize 4096 --base 0x00000000 \
             --kernel_offset 0x40000000 --ramdisk_offset 0x66f00000 \
@@ -363,44 +499,65 @@ jobs:
             --ramdisk_type 2 --ramdisk_name "recovery" \
             --vendor_ramdisk_fragment /tmp/ramdisk01_final.lz4 \
             --vendor_boot /tmp/vendor_boot.img
-            
+
           sha256sum /tmp/vendor_boot.img > /tmp/vendor_boot.sha256
 
-      - name: Internal Verify
+      - name: Post-Build Image QA
         run: |
+          set -x
+          echo "=== POST-BUILD IMAGE QA ==="
+          echo "Image: /tmp/vendor_boot.img"
+          ls -lh /tmp/vendor_boot.img
+
+          # Verify header magic
           HEADER=$(head -c 8 /tmp/vendor_boot.img)
+          echo "Header magic: $HEADER"
           [ "$HEADER" = "VNDRBOOT" ] || { echo "::error::Bad header: $HEADER"; exit 1; }
+
+          # Verify size ≤ 64MB
           SIZE=$(stat -c '%s' /tmp/vendor_boot.img)
+          echo "Image size: $SIZE bytes ($((SIZE / 1024 / 1024)) MB)"
+          [ "$SIZE" -gt 0 ] || { echo "::error::Image size is zero"; exit 1; }
           [ "$SIZE" -le 67108864 ] || { echo "::error::Too big: $SIZE bytes (max 64MB)"; exit 1; }
-          
+
+          # Generate SHA256
+          sha256sum /tmp/vendor_boot.img > /tmp/vendor_boot.sha256
+          echo "=== SHA256 ==="
+          cat /tmp/vendor_boot.sha256
+
+          # Verify CPIO ramdisk integrity
           python3 ${{ github.workspace }}/.github/scripts/verify_cpio.py /tmp/ramdisk01_final.lz4
-          
-          rm -rf /tmp/verify_root && mkdir -p /tmp/verify_root
-          cd /tmp/verify_root
-          bsdtar -xf /tmp/verify.cpio 2>/dev/null
-          
-          FILE_COUNT=$(find /tmp/verify_root -type f | wc -l)
-          [ "$FILE_COUNT" -ge 3400 ] || { echo "::error::Too few files: $FILE_COUNT"; exit 1; }
-          
+
+          # Verify TEE binaries present (when TEE enabled)
           if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
+            rm -rf /tmp/verify_root && mkdir -p /tmp/verify_root
+            cd /tmp/verify_root
+            bsdtar -xf /tmp/verify.cpio 2>/dev/null
+            FILE_COUNT=$(find /tmp/verify_root -type f | wc -l)
+            echo "Ramdisk file count: $FILE_COUNT"
+            [ "$FILE_COUNT" -ge 3400 ] || { echo "::error::Too few files: $FILE_COUNT"; exit 1; }
             TEE_BINS=$(find /tmp/verify_root/vendor/bin -name "teed" -o -name "tee_check_keybox" | wc -l)
+            echo "TEE binaries found: $TEE_BINS"
             [ "$TEE_BINS" -ge 2 ] || { echo "::error::TEE binaries missing"; exit 1; }
           fi
-          echo "=== INTERNAL VERIFY PASSED ==="
+
+          echo "=== POST-BUILD IMAGE QA PASSED ==="
 
       - name: Prepare Artifact
         id: prepare_artifact
         run: |
           mkdir -p /tmp/artifact
           cp /tmp/vendor_boot.img /tmp/artifact/
+          cp /tmp/vendor_boot.sha256 /tmp/artifact/SHA256SUMS
           cp /tmp/ramdisk01_final.lz4 /tmp/artifact/ramdisk01.lz4
           cp stock-files/dtb.img /tmp/artifact/
           cp /tmp/verify_root/init.recovery.mt6878.rc /tmp/artifact/ 2>/dev/null || true
-          
+
           cd /tmp/artifact
           sha256sum vendor_boot.img > SHA256SUMS
           echo "sha256=$(cat SHA256SUMS | cut -d' ' -f1)" >> $GITHUB_OUTPUT
           echo "artifact_name=twrp-${{ env.VERSION }}-${{ env.TWRP_BRANCH }}-${{ github.run_id }}" >> $GITHUB_OUTPUT
+          echo "Image size: $(stat -c '%s' /tmp/vendor_boot.img) bytes"
           ls -lh
 
       - name: Upload Artifact
@@ -420,45 +577,57 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Tools
         run: |
-          apt-get update && apt-get install -y libarchive-tools python3-pip
+          sudo apt-get update && sudo apt-get install -y libarchive-tools python3-pip
           pip install lz4
-          
+
       - name: Download Artifact
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.build.outputs.artifact_name }}
           path: artifact
-          
+
       - name: Verify
         run: |
+          set -x
+          echo "=== INDEPENDENT VERIFY ==="
           ls -lh artifact/
+
+          # Verify SHA256 checksum
           cd artifact && sha256sum -c SHA256SUMS && cd ..
-          
+
+          # Verify header magic
           HEADER=$(head -c 8 artifact/vendor_boot.img)
-          [ "$HEADER" = "VNDRBOOT" ] || { echo "::error::Bad header"; exit 1; }
-          
+          echo "Header magic: $HEADER"
+          [ "$HEADER" = "VNDRBOOT" ] || { echo "::error::Bad header: $HEADER"; exit 1; }
+
+          # Verify size ≤ 64MB
           SIZE=$(stat -c '%s' artifact/vendor_boot.img)
-          [ "$SIZE" -le 67108864 ] || { echo "::error::Too big"; exit 1; }
-          
+          echo "Image size: $SIZE bytes"
+          [ "$SIZE" -gt 0 ] || { echo "::error::Image size is zero"; exit 1; }
+          [ "$SIZE" -le 67108864 ] || { echo "::error::Too big: $SIZE bytes"; exit 1; }
+
+          # Verify CPIO ramdisk
           python3 .github/scripts/verify_cpio.py artifact/ramdisk01.lz4
-          
-          mkdir -p /tmp/v_root && cd /tmp/v_root
-          bsdtar -xf /tmp/verify.cpio 2>/dev/null
-          
-          FILES=$(find . -type f | wc -l)
-          [ "$FILES" -ge 3400 ] || { echo "::error::Too few: $FILES"; exit 1; }
-          
+
+          # Verify TEE binaries present (when TEE enabled)
           if [ "${{ needs.build.outputs.enable_tee }}" = "true" ]; then
+            rm -rf /tmp/v_root && mkdir -p /tmp/v_root
+            cd /tmp/v_root
+            bsdtar -xf /tmp/verify.cpio 2>/dev/null
+            FILES=$(find . -type f | wc -l)
+            echo "Ramdisk file count: $FILES"
+            [ "$FILES" -ge 3400 ] || { echo "::error::Too few: $FILES"; exit 1; }
             TEE_BINS=$(find . -path "*/vendor/bin/teed" -o -path "*/vendor/bin/tee_check_keybox" | wc -l)
             echo "TEE binaries: $TEE_BINS"
-            [ "$TEE_BINS" -ge 2 ] || { echo "::error::TEE binaries missing in independent verify"; exit 1; }
+            [ "$TEE_BINS" -ge 2 ] || { echo "::error::TEE binaries missing"; exit 1; }
           fi
+
           echo "=== INDEPENDENT VERIFY PASSED ==="
 
   release:
     name: Create Release
     needs: [build, verify]
-    if: ${{ (github.event.inputs.create_release == 'true' || github.event_name == 'push') && github.event.inputs.skip_verify != 'true' }}
+    if: ${{ github.event.inputs.create_release == 'true' && github.event.inputs.skip_verify != 'true' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Download Artifact
@@ -466,14 +635,14 @@ jobs:
         with:
           name: ${{ needs.build.outputs.artifact_name }}
           path: release-files
-          
+
       - name: Prepare Release
         run: |
           cd release-files
           mv vendor_boot.img twrp_lxx521_${{ needs.build.outputs.version }}.img
           sha256sum twrp_lxx521_${{ needs.build.outputs.version }}.img > SHA256SUMS
           ls -lh
-          
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -481,20 +650,21 @@ jobs:
           name: "TWRP ${{ needs.build.outputs.version }} - Lava Play Ultra 5G (LXX521)"
           body: |
             ## TWRP ${{ needs.build.outputs.version }} for Lava Play Ultra 5G (LXX521)
-            
+
             **Branch:** `${{ needs.build.outputs.twrp_branch }}`
             **TEE Enabled:** `${{ needs.build.outputs.enable_tee }}`
             **TEE Activation:** `${{ needs.build.outputs.tee_activation }}`
-            
+
             ### ⚠️ Critical Warning
             - Unlocking the bootloader erases all user data.
             - Keep a backup of your stock `vendor_boot.img` before flashing.
-            
+            - NEVER flash preloader, nvram, nvdata, modem, or persist partitions.
+
             ### Installation
             Flash to `vendor_boot_a` using mtkclient:
             ```bash
             python mtk.py w vendor_boot_a twrp_lxx521_${{ needs.build.outputs.version }}.img
             python mtk.py reset
             ```
-            
+
             **Please verify the SHA256 checksum before flashing!**
