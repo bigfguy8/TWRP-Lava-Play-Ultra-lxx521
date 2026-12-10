@@ -53,9 +53,9 @@ env:
   CCACHE_MAXSIZE: 6G
   _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
   JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
-  GOMEMLIMIT: "6GiB"
+  GOMEMLIMIT: "4GiB"
   GOMAXPROCS: "2"
-  GOGC: "50"
+  GOGC: "20"
 
 jobs:
   build:
@@ -130,6 +130,7 @@ jobs:
           sudo chmod 600 /swapfile || true
           sudo mkswap /swapfile || true
           sudo swapon /swapfile || echo "::warning::swap activation failed (continuing without swap)"
+          sudo sysctl -w vm.swappiness=80 || true
           free -h || true
           df -h / || true
 
@@ -286,9 +287,9 @@ jobs:
           CCACHE_DIR: /tmp/ccache
           CCACHE_MAXSIZE: 6G
           USE_CCACHE: 1
-          GOMEMLIMIT: "6GiB"
+          GOMEMLIMIT: "4GiB"
           GOMAXPROCS: "2"
-          GOGC: "50"
+          GOGC: "20"
           _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
         run: |
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -314,12 +315,22 @@ jobs:
           df -h / || true
           command -v ccache >/dev/null && ccache -z || true
 
+          dump_diagnostics() {
+            echo "=== SIGTERM RECEIVED: BUILD DIAGNOSTICS ==="
+            free -h || true
+            grep -E "MemAvailable|SwapFree|MemTotal|SwapTotal" /proc/meminfo || true
+            echo "=== DMESG (tail 80) ==="
+            dmesg -T 2>/dev/null | tail -n 80 || echo "dmesg not permitted"
+          }
+          trap 'dump_diagnostics 2>&1 | tee -a /tmp/build.log; exit 143' TERM
+
           echo "=== STARTING BUILD (vendorbootimage, ${BUILD_PARALLELISM}) ==="
           set +e
           set -o pipefail
           mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | stdbuf -oL -eL tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
+          trap - TERM
           command -v ccache >/dev/null && ccache -s || true
 
           echo "Build exit code: $BUILD_STATUS"
@@ -341,7 +352,7 @@ jobs:
           find out/ -name "*.img" -exec ls -lh {} \;
 
       - name: Capture Failure Logs (if build failed)
-        if: failure()
+        if: always()
         run: |
           mkdir -p failure_logs
           for log in /tmp/build.log "${RUNNER_TEMP:-/tmp}/build.log" "${TMPDIR:-/tmp}/build.log"; do
@@ -357,7 +368,7 @@ jobs:
           ls -lh failure_logs/ || true
 
       - name: Upload Build Log Artifact (on failure)
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-failed-logs-${{ github.run_id }}
