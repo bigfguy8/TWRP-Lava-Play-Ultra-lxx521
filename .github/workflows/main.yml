@@ -71,15 +71,24 @@ jobs:
     outputs:
       artifact_name: ${{ steps.prepare_artifact.outputs.artifact_name }}
       sha256: ${{ steps.prepare_artifact.outputs.sha256 }}
-      twrp_branch: ${{ env.TWRP_BRANCH }}
-      enable_tee: ${{ env.ENABLE_TEE }}
-      tee_activation: ${{ env.TEE_ACTIVATION }}
-      version: ${{ env.VERSION }}
+      twrp_branch: ${{ steps.job_config.outputs.twrp_branch }}
+      enable_tee: ${{ steps.job_config.outputs.enable_tee }}
+      tee_activation: ${{ steps.job_config.outputs.tee_activation }}
+      version: ${{ steps.job_config.outputs.version }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      # Job outputs cannot use the env context; export config via GITHUB_OUTPUT.
+      - name: Export Job Configuration
+        id: job_config
+        run: |
+          echo "twrp_branch=$TWRP_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "enable_tee=$ENABLE_TEE" >> "$GITHUB_OUTPUT"
+          echo "tee_activation=$TEE_ACTIVATION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Pre-flight File Check
         run: |
@@ -98,8 +107,43 @@ jobs:
           
           if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
             for d in bin bin-hw lib64 etc-init etc-vintf app-t6; do
-              [ -d "tee-files/$d" ] || { echo "::error::Missing: tee-files/$d"; exit 1; }
+              [ -d "tee-files/$d" ] || { echo "::error::Missing directory: tee-files/$d"; exit 1; }
             done
+            # Required files copied by name during injection (Safe and Active modes)
+            for f in \
+              "tee-files/bin/teed" \
+              "tee-files/bin/tee_check_keybox" \
+              "tee-files/bin-hw/android.hardware.gatekeeper-service.trustkernel" \
+              "tee-files/bin-hw/android.hardware.security.keymint@3.0-service.trustkernel" \
+              "tee-files/lib64/libteec.so" \
+              "tee-files/lib64/libTEECommon.so" \
+              "tee-files/lib64/libkeymint.so" \
+              "tee-files/app-t6/cfg.ini"; do
+              [ -f "$f" ] || { echo "::error::Missing required TEE file: $f"; exit 1; }
+              echo "OK: $f"
+            done
+            compgen -G "tee-files/lib64/*.so" >/dev/null || { echo "::error::No TEE shared libraries found: tee-files/lib64/*.so"; exit 1; }
+            compgen -G "tee-files/app-t6/*.ta" >/dev/null || { echo "::error::No TEE trusted applications found: tee-files/app-t6/*.ta"; exit 1; }
+            [ -d "tee-files/app-t6/data" ] || { echo "::error::Missing required TEE data directory: tee-files/app-t6/data"; exit 1; }
+            [ -n "$(find tee-files/app-t6/data -type f -print -quit)" ] || { echo "::error::TEE data directory is empty: tee-files/app-t6/data"; exit 1; }
+            if [ "${{ env.TEE_ACTIVATION }}" = "true" ]; then
+              # Active mode replaces init.recovery with this file (see Inject TEE Files)
+              [ -f "tee-files/etc-init/init.recovery.mt6878.rc.tee" ] || { echo "::error::TEE activation requires missing file: tee-files/etc-init/init.recovery.mt6878.rc.tee"; exit 1; }
+              echo "OK (TEE Active): tee-files/etc-init/init.recovery.mt6878.rc.tee"
+            else
+              # Safe mode copies these rc/xml files during injection
+              for f in \
+                "tee-files/etc-init/trustkernel.rc" \
+                "tee-files/etc-init/android.hardware.gatekeeper-service.trustkernel.rc" \
+                "tee-files/etc-init/android.hardware.security.keymint@3.0-service.trustkernel.rc" \
+                "tee-files/etc-vintf/android.hardware.gatekeeper-service.trustkernel.xml" \
+                "tee-files/etc-vintf/android.hardware.security.keymint@3.0-service.trustkernel.xml" \
+                "tee-files/etc-vintf/android.hardware.security.secureclock-service.trustkernel.xml" \
+                "tee-files/etc-vintf/android.hardware.security.sharedsecret-service.trustkernel.xml"; do
+                [ -f "$f" ] || { echo "::error::Missing required TEE config (Safe mode): $f"; exit 1; }
+                echo "OK: $f"
+              done
+            fi
           fi
 
       - name: Maximize Free Disk Space
@@ -248,7 +292,9 @@ jobs:
 
           echo "=== twrp_lxx521.mk (tail) ==="
           tail -5 device/lava/lxx521/twrp_lxx521.mk
-          
+          grep -q '^PRODUCT_ENFORCE_VINTF_MANIFEST := false' device/lava/lxx521/twrp_lxx521.mk || { echo "::error::VINTF override missing in twrp_lxx521.mk"; exit 1; }
+          grep -q '^PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false' device/lava/lxx521/twrp_lxx521.mk || { echo "::error::OTA VINTF override missing in twrp_lxx521.mk"; exit 1; }
+
           # Clone kernel prebuilts
           git clone --depth=1 --branch lineage-23.2 https://github.com/SiliconxLab/android_device_lava_lxx521-kernel device/lava/lxx521-kernel
           
@@ -264,7 +310,10 @@ jobs:
           if [ ! -s "$KERNEL_PREBUILT" ]; then
             mkdir -p "$(dirname "$KERNEL_PREBUILT")"
             head -c 1048576 /dev/zero > "$KERNEL_PREBUILT"
-            echo "Created dummy kernel placeholder: $KERNEL_PREBUILT"
+            # Temporary ONLY: vendor_boot v4 has no kernel section, so this
+            # zero placeholder (a ninja-input stub) is never packaged into
+            # vendor_boot.img. It must never be used for boot/recovery images.
+            echo "::warning::No real prebuilt kernel found; created 1 MiB zero placeholder at $KERNEL_PREBUILT (ninja-input stub ONLY - vendor_boot v4 contains no kernel)"
           else
             echo "Using prebuilt kernel: $KERNEL_PREBUILT ($(stat -c '%s' "$KERNEL_PREBUILT") bytes)"
           fi
@@ -393,7 +442,14 @@ jobs:
           [ "$(stat -c '%s' "$BUILT_VB")" -le 67108864 ] || { echo "::error::Built vendor_boot.img exceeds 64 MiB partition"; exit 1; }
           mkdir -p /tmp/built
           python3 ${{ steps.locate_tools.outputs.unpack_tool }} --boot_img "$BUILT_VB" --out /tmp/built
-          cp /tmp/built/vendor_ramdisk01 /tmp/ramdisk01.lz4
+          echo "Unpacked vendor_boot fragments:"
+          ls -lh /tmp/built/
+          # Do not assume a fixed fragment name: the recovery ramdisk is the
+          # highest-indexed vendor_ramdisk fragment in the built image.
+          RAMDISK_IMG=$(ls /tmp/built/vendor_ramdisk* 2>/dev/null | sort -V | tail -n 1 || true)
+          [ -n "$RAMDISK_IMG" ] || { echo "::error::No vendor_ramdisk fragment found in unpacked $BUILT_VB"; exit 1; }
+          echo "Selected ramdisk fragment: $RAMDISK_IMG"
+          cp "$RAMDISK_IMG" /tmp/ramdisk01.lz4
           ls -lh /tmp/ramdisk01.lz4
 
       - name: Decode LZ4
@@ -451,7 +507,8 @@ jobs:
           find $RAMDISK/vendor/app/t6/data -type d -exec chmod 0755 {} \; 2>/dev/null || true
           find $RAMDISK/vendor/app/t6/data -type f -exec chmod 0644 {} \; 2>/dev/null || true
           
-          if [ "${{ env.TEE_ACTIVATION }}" = "true" ] && [ -f "$TEE/etc-init/init.recovery.mt6878.rc.tee" ]; then
+          if [ "${{ env.TEE_ACTIVATION }}" = "true" ]; then
+            [ -f "$TEE/etc-init/init.recovery.mt6878.rc.tee" ] || { echo "::error::TEE activation requires missing file: tee-files/etc-init/init.recovery.mt6878.rc.tee"; exit 1; }
             cp "$TEE/etc-init/init.recovery.mt6878.rc.tee" "$RAMDISK/init.recovery.mt6878.rc"
             echo "TEE ACTIVATION: init.recovery replaced."
           fi
@@ -472,6 +529,7 @@ jobs:
 
       - name: Repack CPIO
         run: |
+          set -o pipefail
           cd /tmp/ramdisk_root
           find . | cpio -o -H newc --owner=0:0 > /tmp/ramdisk01_new.cpio 2>/dev/null
           MAGIC=$(head -c 6 /tmp/ramdisk01_new.cpio)
@@ -507,6 +565,8 @@ jobs:
         run: |
           HEADER=$(head -c 8 /tmp/vendor_boot.img)
           [ "$HEADER" = "VNDRBOOT" ] || { echo "::error::Bad header: $HEADER"; exit 1; }
+          HEADER_VERSION=$(python3 -c "import struct; d=open('/tmp/vendor_boot.img','rb').read(12); print(struct.unpack('<I', d[8:12])[0] if len(d) >= 12 else 'too-small')")
+          [ "$HEADER_VERSION" = "4" ] || { echo "::error::Bad vendor_boot header_version: $HEADER_VERSION (expected 4)"; exit 1; }
           SIZE=$(stat -c '%s' /tmp/vendor_boot.img)
           [ "$SIZE" -le 67108864 ] || { echo "::error::Too big: $SIZE bytes (max 64MB)"; exit 1; }
           
@@ -516,8 +576,12 @@ jobs:
           cd /tmp/verify_root
           bsdtar -xf /tmp/verify.cpio 2>/dev/null
           
+          # Sanity floor only (not an exact count): valid TWRP ramdisks vary
+          # by branch (12.1/14/14.1) but contain thousands of files; the floor
+          # catches empty/broken extraction without pinning manifest size.
+          MIN_RAMDISK_FILES=1000
           FILE_COUNT=$(find /tmp/verify_root -type f | wc -l)
-          [ "$FILE_COUNT" -ge 3400 ] || { echo "::error::Too few files: $FILE_COUNT"; exit 1; }
+          [ "$FILE_COUNT" -ge "$MIN_RAMDISK_FILES" ] || { echo "::error::Too few files: $FILE_COUNT (min $MIN_RAMDISK_FILES)"; exit 1; }
           
           if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
             TEE_BINS=$(find /tmp/verify_root/vendor/bin -name "teed" -o -name "tee_check_keybox" | wc -l)
@@ -575,6 +639,8 @@ jobs:
           
           HEADER=$(head -c 8 artifact/vendor_boot.img)
           [ "$HEADER" = "VNDRBOOT" ] || { echo "::error::Bad header"; exit 1; }
+          HEADER_VERSION=$(python3 -c "import struct; d=open('artifact/vendor_boot.img','rb').read(12); print(struct.unpack('<I', d[8:12])[0] if len(d) >= 12 else 'too-small')")
+          [ "$HEADER_VERSION" = "4" ] || { echo "::error::Bad vendor_boot header_version: $HEADER_VERSION (expected 4)"; exit 1; }
           
           SIZE=$(stat -c '%s' artifact/vendor_boot.img)
           [ "$SIZE" -le 67108864 ] || { echo "::error::Too big"; exit 1; }
@@ -584,8 +650,9 @@ jobs:
           mkdir -p /tmp/v_root && cd /tmp/v_root
           bsdtar -xf /tmp/verify.cpio 2>/dev/null
           
+          MIN_RAMDISK_FILES=1000
           FILES=$(find . -type f | wc -l)
-          [ "$FILES" -ge 3400 ] || { echo "::error::Too few: $FILES"; exit 1; }
+          [ "$FILES" -ge "$MIN_RAMDISK_FILES" ] || { echo "::error::Too few: $FILES (min $MIN_RAMDISK_FILES)"; exit 1; }
           
           if [ "${{ needs.build.outputs.enable_tee }}" = "true" ]; then
             TEE_BINS=$(find . -path "*/vendor/bin/teed" -o -path "*/vendor/bin/tee_check_keybox" | wc -l)

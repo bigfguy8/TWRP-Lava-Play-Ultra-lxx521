@@ -6,7 +6,7 @@ v3.2 fix: Improved error handling, configurable max uncompressed size.
 import sys
 import lz4.block
 
-def decode_lz4(infile, outfile, max_uncompressed=64 * 1024 * 1024):
+def decode_lz4(infile, outfile, max_uncompressed=128 * 1024 * 1024):
     """Decode LZ4 block format to CPIO."""
     with open(infile, 'rb') as f:
         data = f.read()
@@ -58,12 +58,12 @@ def decode_lz4(infile, outfile, max_uncompressed=64 * 1024 * 1024):
     return len(output)
 
 
-def parse_limit(value, default_mb=64):
+def parse_limit(value, default_mb=128):
     """Parse max-uncompressed limit.
 
     Values > 1 MiB (1048576) are explicit byte counts (e.g. 94371840);
     smaller values are mebibytes (e.g. 90 -> 94371840 bytes).
-    Default (no argument) is 64 MiB.
+    Default (no argument) is 128 MiB.
     """
     if value is None:
         return default_mb * 1024 * 1024
