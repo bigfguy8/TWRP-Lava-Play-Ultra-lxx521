@@ -67,7 +67,7 @@ jobs:
       ENABLE_TEE: ${{ github.event.inputs.enable_tee == 'false' && 'false' || 'true' }}
       TEE_ACTIVATION: ${{ github.event.inputs.tee_activation == 'true' && 'true' || 'false' }}
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
-      BUILD_PARALLELISM: ${{ github.event.inputs.build_parallelism || '-j1' }}
+      BUILD_PARALLELISM: ${{ github.event.inputs.build_parallelism || '-j2' }}
     outputs:
       artifact_name: ${{ steps.prepare_artifact.outputs.artifact_name }}
       sha256: ${{ steps.prepare_artifact.outputs.sha256 }}
