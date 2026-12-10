@@ -51,8 +51,8 @@ permissions:
 env:
   CCACHE_DIR: /tmp/ccache
   CCACHE_MAXSIZE: 6G
-  _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
-  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+  _JAVA_OPTIONS: "-Xmx1g -XX:+UseSerialGC"
+  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx1g"
   GOMEMLIMIT: "4GiB"
   GOMAXPROCS: "2"
   GOGC: "20"
@@ -165,21 +165,18 @@ jobs:
 
       - name: Setup Swap Memory
         run: |
-          echo "Initial memory/disk:"
-          free -h || true
-          df -h / || true
-          echo "Creating 8GB swap file (non-fatal) to prevent OOM Killer during Soong bootstrap..."
+          echo "Creating tiered swap (24G -> 16G -> 8G, non-fatal) for Soong bootstrap OOM protection..."
           sudo swapoff -a || true
           sudo rm -f /swapfile || true
-          sudo fallocate -l 8G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 || true
+          if ! sudo fallocate -l 24G /swapfile 2>/dev/null; then
+            sudo rm -f /swapfile || true
+            sudo fallocate -l 16G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 || true
+          fi
           sudo chmod 600 /swapfile || true
           sudo mkswap /swapfile || true
           sudo swapon /swapfile || echo "::warning::swap activation failed (continuing without swap)"
           sudo sysctl -w vm.swappiness=80 || true
-          echo "Swap memory status (build continues regardless):"
-          free -h || true
-          df -h / || true
-
+          free -h
       - name: Setup ccache
         uses: actions/cache@v4
         with:
@@ -338,7 +335,7 @@ jobs:
           GOMEMLIMIT: "4GiB"
           GOMAXPROCS: "2"
           GOGC: "20"
-          _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
+          _JAVA_OPTIONS: "-Xmx1g -XX:+UseSerialGC"
         run: |
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
