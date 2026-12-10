@@ -45,11 +45,11 @@ def verify_lz4(lz4file, max_uncompressed=64 * 1024 * 1024, output_path='/tmp/ver
         except Exception as e:
             raise ValueError(f"Block {block_count}: decompression failed: {e}")
 
+        if len(output) + len(decompressed) > max_uncompressed:
+            raise ValueError(f"Decompressed size {len(output) + len(decompressed)} exceeds limit {max_uncompressed}")
+
         output += decompressed
         block_count += 1
-
-        if len(output) > max_uncompressed:
-            raise ValueError(f"Decompressed size {len(output)} exceeds limit {max_uncompressed}")
 
     # Verify CPIO magic
     if len(output) < 6:
@@ -66,17 +66,32 @@ def verify_lz4(lz4file, max_uncompressed=64 * 1024 * 1024, output_path='/tmp/ver
     return output_path
 
 
+def parse_limit(value, default_mb=64):
+    """Parse max-uncompressed limit.
+
+    Values > 1 MiB (1048576) are explicit byte counts (e.g. 94371840);
+    smaller values are mebibytes (e.g. 90 -> 94371840 bytes).
+    Default (no argument) is 64 MiB.
+    """
+    if value is None:
+        return default_mb * 1024 * 1024
+    n = int(value)
+    if n <= 0:
+        raise ValueError(f"max_uncompressed must be positive, got {n}")
+    return n if n > 1024 * 1024 else n * 1024 * 1024
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print("Usage: verify_cpio.py <input.lz4> [max_uncompressed_mb] [output_path]")
+        print("Usage: verify_cpio.py <input.lz4> [max_uncompressed_mb_or_bytes] [output_path]")
         sys.exit(1)
 
     lz4file = sys.argv[1]
-    max_mb = int(sys.argv[2]) if len(sys.argv) > 2 else 64
+    limit = parse_limit(sys.argv[2] if len(sys.argv) > 2 else None)
     output_path = sys.argv[3] if len(sys.argv) > 3 else '/tmp/verify.cpio'
 
     try:
-        verify_lz4(lz4file, max_mb * 1024 * 1024, output_path)
+        verify_lz4(lz4file, limit, output_path)
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

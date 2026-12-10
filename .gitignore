@@ -38,3 +38,10 @@ tee-files/etc-init/init.recovery.mt6878.rc.tee.v1.6-backup
 # Debug tools not needed in recovery ramdisk
 tee-files/lib64/libkeymint_tool.so
 .github/workflows/main.yml.bak*
+
+# Local workflow-run artifacts / downloads (never commit)
+failure_logs/
+run_logs/
+_tmp_run_*/
+artifact/
+release-files/
