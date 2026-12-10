@@ -165,18 +165,27 @@ jobs:
 
       - name: Setup Swap Memory
         run: |
-          echo "Creating tiered swap (24G -> 16G -> 8G, non-fatal) for Soong bootstrap OOM protection..."
+          echo "Creating tiered swap (24G -> 16G -> 8G, FAIL-LOUD) for Soong bootstrap OOM protection..."
           sudo swapoff -a || true
-          sudo rm -f /swapfile || true
-          if ! sudo fallocate -l 24G /swapfile 2>/dev/null; then
-            sudo rm -f /swapfile || true
-            sudo fallocate -l 16G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 || true
+          sudo rm -f /swapfile
+          if ! sudo fallocate -l 24G /swapfile; then
+            echo "::error::fallocate 24G failed, trying 16G"
+            sudo rm -f /swapfile
+            sudo fallocate -l 16G /swapfile || { echo "::error::fallocate 16G failed, trying dd 8G"; sudo rm -f /swapfile; sudo dd if=/dev/zero of=/swapfile bs=1M count=8192; }
           fi
-          sudo chmod 600 /swapfile || true
-          sudo mkswap /swapfile || true
-          sudo swapon /swapfile || echo "::warning::swap activation failed (continuing without swap)"
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
           sudo sysctl -w vm.swappiness=80 || true
+          echo "--- swap verification (fail-loud) ---"
+          swapon --show
           free -h
+          SWAP_KB=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
+          echo "SwapTotal KB: $SWAP_KB"
+          if [ "$SWAP_KB" -lt 16777216 ]; then
+            echo "::error::SwapTotal ${SWAP_KB}KB < 16GiB (16777216KB) - swap activation failed, aborting build"
+            exit 1
+          fi
       - name: Setup ccache
         uses: actions/cache@v4
         with:
