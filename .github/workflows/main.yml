@@ -614,6 +614,22 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      - name: Capture Failure Logs (end of job)
+        if: failure()
+        run: |
+          mkdir -p failure_logs
+          cp /tmp/build.log failure_logs/build.log 2>/dev/null || true
+          tail -n 200 /tmp/build.log > failure_logs/build-tail.log 2>/dev/null || true
+          ls -lh failure_logs/ || true
+
+      - name: Upload Build Log Artifact (end of job, on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failed-logs-eoj-${{ github.run_id }}
+          path: failure_logs/
+          retention-days: 7
+          if-no-files-found: ignore
   verify:
     name: Independent Verify
     if: ${{ github.event.inputs.skip_verify != 'true' }}
