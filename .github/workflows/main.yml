@@ -109,8 +109,6 @@ jobs:
           df -i /
           free -h || true
           echo "HOME path: $HOME"
-          # Report major directory sizes (ignore errors for non-existent paths)
-          du -sh /usr/share/dotnet 2>/dev/null && du -sh /opt/ghc 2>/dev/null && du -sh "/usr/local/share/boost" 2>/dev/null && du -sh "$AGENT_TOOLSDIRECTORY" 2>/dev/null && du -sh /usr/local/lib/android 2>/dev/null && du -sh /opt/hostedtoolcache/CodeQL 2>/dev/null && du -sh /usr/local/graalvm 2>/dev/null && du -sh /usr/local/share/pypy 2>/dev/null && du -sh "$HOME/.cache" 2>/dev/null || true
           echo "=== RUNNING SAFE CLEANUP ==="
           # Safely remove disposable runner caches (idempotent - safe if absent)
           rm -rf "$HOME/.cache" 2>/dev/null || true
@@ -143,8 +141,6 @@ jobs:
           # Clear stale apt/dpkg locks from runner setup processes (exit code 100 = lock failure)
           sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock 2>/dev/null || true
           sudo dpkg --configure -a 2>/dev/null || true
-          echo " apt-get clean (fresh package lists)"
-          sudo apt-get clean 2>/dev/null || true
           echo "=== RUNNING apt-get update ==="
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
           echo "=== apt-get install packages ==="
