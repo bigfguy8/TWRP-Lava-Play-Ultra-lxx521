@@ -17,6 +17,18 @@
   limit. Local commit `0660c0c` (parallelism input, `CCACHE_MAXSIZE=6G`, docs)
   had never been pushed, so the UI dispatch used the pre-fix workflow.
 
+## Run #113 — 48486003325 (failure at Sync, transient network)
+
+Triggered by tag `v3.2.0-stable-fix7` on the fixed workflow (env verified in
+log: `CCACHE_MAXSIZE=6G`, `GOMEMLIMIT=6GiB`, `BUILD_PARALLELISM=-j1`,
+`tee_activation=false`). Failed in **Sync TWRP Manifest**:
+`RPC failed; HTTP 503` fetching `platform/frameworks/av`
+(`android-14.0.0_r67`) from googlesource — transient server error, not a
+code/config bug. New Capture/Upload failure-log steps ran correctly.
+Fix: `repo sync` now retries up to 3 attempts with 60s backoff (sync is
+incremental, retries only fetch missing repos) — commit `3438131` on `main`,
+cherry-picked to `decrypt-upgrade` as `59a55cc`.
+
 ## Fixes applied to `main` in this commit
 
 Same class of fixes as `decrypt-upgrade` commit `9227eff`, adapted to `main`:
@@ -46,6 +58,7 @@ Same class of fixes as `decrypt-upgrade` commit `9227eff`, adapted to `main`:
 - Release job no longer auto-creates a release on tag push: condition is now
   `create_release == 'true' && skip_verify != 'true'` (default `false`).
 - Guards: kernel-module `cp`, pip installs (+ `import lz4` check), verify-job `sudo`.
+- Repo sync retries (3 attempts, 60s backoff) for transient googlesource 503s.
 - `.github/scripts/decode_lz4.py` and `verify_cpio.py` replaced with the
   `decrypt-upgrade` versions (MiB-or-bytes limit parsing, pre-append size
   check; byte-identical to the tested `9227eff` scripts).
