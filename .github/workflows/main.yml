@@ -50,7 +50,7 @@ permissions:
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 6G
+  CCACHE_MAXSIZE: 2G
   _JAVA_OPTIONS: "-Xmx1g -XX:+UseSerialGC"
   JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx1g"
   GOMEMLIMIT: "4GiB"
@@ -160,16 +160,19 @@ jobs:
           sudo rm -rf /usr/local/share/pypy
           sudo apt-get clean || true
           docker system prune -a -f || true
+          sudo rm -rf /usr/local/go || true
+          sudo rm -rf /usr/lib/jvm/java-8-* /usr/lib/jvm/java-11-* /usr/lib/jvm/java-21-* || true
+          sudo rm -rf /var/lib/apt/lists/* || true
           echo "Final disk space:"
           df -h /
 
       - name: Setup Swap Memory
         run: |
-          echo "Creating tiered swap (24G -> 16G -> 8G, FAIL-LOUD) for Soong bootstrap OOM protection..."
+          echo "Creating tiered swap (16G -> 8G, FAIL-LOUD) for Soong bootstrap OOM protection..."
           sudo swapoff -a || true
           sudo rm -f /swapfile
-          if ! sudo fallocate -l 24G /swapfile; then
-            echo "::error::fallocate 24G failed, trying 16G"
+          if ! sudo fallocate -l 16G /swapfile; then
+            echo "::error::fallocate 16G failed, trying dd 8G"
             sudo rm -f /swapfile
             sudo fallocate -l 16G /swapfile || { echo "::error::fallocate 16G failed, trying dd 8G"; sudo rm -f /swapfile; sudo dd if=/dev/zero of=/swapfile bs=1M count=8192; }
           fi
@@ -339,7 +342,7 @@ jobs:
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 6G
+          CCACHE_MAXSIZE: 2G
           USE_CCACHE: 1
           GOMEMLIMIT: "4GiB"
           GOMAXPROCS: "2"
@@ -381,6 +384,9 @@ jobs:
           echo "=== STARTING BUILD (vendorbootimage, ${BUILD_PARALLELISM}) ==="
           set +e
           set -o pipefail
+          echo "=== Disk before build ==="
+          df -h /
+          du -sh out 2>/dev/null || true
           mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | stdbuf -oL -eL tee /tmp/build.log
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
