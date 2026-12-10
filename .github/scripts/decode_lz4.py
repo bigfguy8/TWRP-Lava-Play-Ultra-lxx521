@@ -45,11 +45,11 @@ def decode_lz4(infile, outfile, max_uncompressed=64 * 1024 * 1024):
         except Exception as e:
             raise ValueError(f"Block {block_count}: decompression failed: {e}")
 
+        if len(output) + len(decompressed) > max_uncompressed:
+            raise ValueError(f"Decompressed size {len(output) + len(decompressed)} exceeds limit {max_uncompressed}")
+
         output += decompressed
         block_count += 1
-
-        if len(output) > max_uncompressed:
-            raise ValueError(f"Decompressed size {len(output)} exceeds limit {max_uncompressed}")
 
     with open(outfile, 'wb') as f:
         f.write(output)
@@ -58,16 +58,31 @@ def decode_lz4(infile, outfile, max_uncompressed=64 * 1024 * 1024):
     return len(output)
 
 
+def parse_limit(value, default_mb=64):
+    """Parse max-uncompressed limit.
+
+    Values > 1 MiB (1048576) are explicit byte counts (e.g. 94371840);
+    smaller values are mebibytes (e.g. 90 -> 94371840 bytes).
+    Default (no argument) is 64 MiB.
+    """
+    if value is None:
+        return default_mb * 1024 * 1024
+    n = int(value)
+    if n <= 0:
+        raise ValueError(f"max_uncompressed must be positive, got {n}")
+    return n if n > 1024 * 1024 else n * 1024 * 1024
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 3:
-        print("Usage: decode_lz4.py <input.lz4> <output.cpio> [max_uncompressed_mb]")
+        print("Usage: decode_lz4.py <input.lz4> <output.cpio> [max_uncompressed_mb_or_bytes]")
         sys.exit(1)
 
     infile, outfile = sys.argv[1], sys.argv[2]
-    max_mb = int(sys.argv[3]) if len(sys.argv) > 3 else 64
+    limit = parse_limit(sys.argv[3] if len(sys.argv) > 3 else None)
 
     try:
-        decode_lz4(infile, outfile, max_mb * 1024 * 1024)
+        decode_lz4(infile, outfile, limit)
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

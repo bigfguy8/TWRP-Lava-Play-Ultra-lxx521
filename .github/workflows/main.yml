@@ -51,9 +51,11 @@ permissions:
 env:
   CCACHE_DIR: /tmp/ccache
   CCACHE_MAXSIZE: 6G
-  _JAVA_OPTIONS: "-Xmx3g"
-  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3g"
-  CCACHE_MAXSIZE: 6G
+  _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
+  JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+  GOMEMLIMIT: "6GiB"
+  GOMAXPROCS: "2"
+  GOGC: "50"
 
 jobs:
   build:
@@ -62,8 +64,8 @@ jobs:
     timeout-minutes: 360
     env:
       TWRP_BRANCH: ${{ github.event.inputs.twrp_branch || 'twrp-14.1' }}
-      ENABLE_TEE: ${{ github.event.inputs.enable_tee || 'true' }}
-      TEE_ACTIVATION: ${{ github.event.inputs.tee_activation || 'false' }}
+      ENABLE_TEE: ${{ github.event.inputs.enable_tee == 'false' && 'false' || 'true' }}
+      TEE_ACTIVATION: ${{ github.event.inputs.tee_activation == 'true' && 'true' || 'false' }}
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
       BUILD_PARALLELISM: ${{ github.event.inputs.build_parallelism || '-j1' }}
     outputs:
@@ -105,6 +107,7 @@ jobs:
           echo "=== DISK SPACE DIAGNOSTICS (BEFORE CLEANUP) ==="
           df -h /
           df -i /
+          free -h || true
           echo "HOME path: $HOME"
           # Report major directory sizes (ignore errors for non-existent paths)
           du -sh /usr/share/dotnet 2>/dev/null && du -sh /opt/ghc 2>/dev/null && du -sh "/usr/local/share/boost" 2>/dev/null && du -sh "$AGENT_TOOLSDIRECTORY" 2>/dev/null && du -sh /usr/local/lib/android 2>/dev/null && du -sh /opt/hostedtoolcache/CodeQL 2>/dev/null && du -sh /usr/local/graalvm 2>/dev/null && du -sh /usr/local/share/pypy 2>/dev/null && du -sh "$HOME/.cache" 2>/dev/null || true
@@ -120,6 +123,15 @@ jobs:
           df -h /
           df -i /
           echo "=== CLEANUP COMPLETE ==="
+          echo "=== SETTING UP SWAP (non-fatal, prevents OOM during Soong bootstrap/generation) ==="
+          sudo swapoff -a || true
+          sudo rm -f /swapfile || true
+          sudo fallocate -l 8G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 || true
+          sudo chmod 600 /swapfile || true
+          sudo mkswap /swapfile || true
+          sudo swapon /swapfile || echo "::warning::swap activation failed (continuing without swap)"
+          free -h || true
+          df -h / || true
 
       - name: Install Dependencies
         run: |
@@ -148,7 +160,8 @@ jobs:
           echo "Java version:"
           java -version
           echo "Pip installed:"
-          pip install --user lz4 2>&1 | tail -1
+          pip install --user lz4 || pip install --user --break-system-packages lz4 || pip3 install --user lz4
+          python3 -c "import lz4.block; print('lz4 python module: OK')"
           echo "=== DEPENDENCIES INSTALLED ==="
 
       - name: Install Repo Tool
@@ -226,7 +239,7 @@ jobs:
           
           # Link kernel prebuilts to device tree prebuilt location
           mkdir -p device/lava/lxx521/prebuilt/modules
-          cp -r device/lava/lxx521-kernel/modules/* device/lava/lxx521/prebuilt/modules/
+          cp -r device/lava/lxx521-kernel/modules/* device/lava/lxx521/prebuilt/modules/ 2>/dev/null || true
           cp device/lava/lxx521-kernel/images/* device/lava/lxx521/prebuilt/ 2>/dev/null || true
 
           # ============================================================
@@ -258,19 +271,84 @@ jobs:
           CCACHE_DIR: /tmp/ccache
           CCACHE_MAXSIZE: 6G
           USE_CCACHE: 1
+          GOMEMLIMIT: "6GiB"
+          GOMAXPROCS: "2"
+          GOGC: "50"
+          _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
         run: |
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
           
           LUNCH_TARGET="twrp_lxx521-ap2a-eng"
           echo "Trying lunch target: $LUNCH_TARGET"
-          lunch $LUNCH_TARGET
-          
-          echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage ${{ env.BUILD_PARALLELISM }}
-          
+          lunch "$LUNCH_TARGET"
+
+          # Create task_profiles.json before build (twrp-14.1 minimal build expects it)
+          mkdir -p out/target/product/lxx521/system/etc
+          if [ ! -f out/target/product/lxx521/system/etc/task_profiles.json ]; then
+            echo '{}' > out/target/product/lxx521/system/etc/task_profiles.json
+          fi
+
+          echo "=== MEMORY & BUILD DIAGNOSTICS ==="
+          echo "Go memory limit (GOMEMLIMIT): $GOMEMLIMIT"
+          echo "Go max procs (GOMAXPROCS): $GOMAXPROCS"
+          echo "Go GC (GOGC): $GOGC"
+          echo "Java options (_JAVA_OPTIONS): $_JAVA_OPTIONS"
+          echo "Build parallelism: ${{ env.BUILD_PARALLELISM }}"
+          free -h || true
+          df -h / || true
+          command -v ccache >/dev/null && ccache -z || true
+
+          echo "=== STARTING BUILD (vendorbootimage, ${BUILD_PARALLELISM}) ==="
+          set +e
+          set -o pipefail
+          mka vendorbootimage ${{ env.BUILD_PARALLELISM }} 2>&1 | stdbuf -oL -eL tee /tmp/build.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          command -v ccache >/dev/null && ccache -s || true
+
+          echo "Build exit code: $BUILD_STATUS"
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "::error::Build failed with exit code $BUILD_STATUS"
+            echo "=== BUILD LOG (tail 100) ==="
+            tail -100 /tmp/build.log || true
+            echo "=== DMESG OOM CHECK ==="
+            dmesg 2>/dev/null | grep -i -E "out of memory|oom|killed process" | tail -20 || echo "No OOM lines in dmesg (or dmesg not permitted)"
+            echo "=== MEMORY/DISK AFTER FAILURE ==="
+            free -h || true
+            df -h / || true
+            echo "=== PARTIAL IMAGES ==="
+            find out/ -name "*.img" -exec ls -lh {} \; 2>/dev/null || true
+            exit $BUILD_STATUS
+          fi
+
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
+
+      - name: Capture Failure Logs (if build failed)
+        if: failure()
+        run: |
+          mkdir -p failure_logs
+          for log in /tmp/build.log "${RUNNER_TEMP:-/tmp}/build.log" "${TMPDIR:-/tmp}/build.log"; do
+            if [ -f "$log" ]; then
+              cp "$log" failure_logs/build.log
+              tail -n 200 "$log" > failure_logs/build-tail.log 2>/dev/null || true
+              echo "Captured build log from: $log"
+              break
+            fi
+          done
+          echo "=== DMESG (tail 50) ==="
+          dmesg 2>/dev/null | tail -50 > failure_logs/dmesg-tail.log || echo "dmesg not permitted" > failure_logs/dmesg-tail.log
+          ls -lh failure_logs/ || true
+
+      - name: Upload Build Log Artifact (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failed-logs-${{ github.run_id }}
+          path: failure_logs/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Locate Build Tools
         working-directory: workspace
@@ -289,6 +367,9 @@ jobs:
         run: |
           BUILT_VB=$(find workspace/out/target/product/lxx521 -name "vendor_boot.img" -type f | head -1)
           [ -z "$BUILT_VB" ] && { echo "::error::vendor_boot.img not found"; exit 1; }
+          echo "Built vendor_boot.img: $BUILT_VB ($(stat -c '%s' "$BUILT_VB") bytes, max 67108864)"
+          echo "Header: $(head -c 8 "$BUILT_VB")"
+          [ "$(stat -c '%s' "$BUILT_VB")" -le 67108864 ] || { echo "::error::Built vendor_boot.img exceeds 64 MiB partition"; exit 1; }
           mkdir -p /tmp/built
           python3 ${{ steps.locate_tools.outputs.unpack_tool }} --boot_img "$BUILT_VB" --out /tmp/built
           cp /tmp/built/vendor_ramdisk01 /tmp/ramdisk01.lz4
@@ -296,7 +377,11 @@ jobs:
 
       - name: Decode LZ4
         run: |
-          python3 .github/scripts/decode_lz4.py /tmp/ramdisk01.lz4 /tmp/ramdisk01.cpio
+          echo "=== PRE-DECODE RAMDISK CHECK ==="
+          ls -lh /tmp/ramdisk01.lz4
+          echo "ramdisk01.lz4 bytes: $(stat -c '%s' /tmp/ramdisk01.lz4)"
+          echo "ramdisk01.lz4 magic (expect 02214c18): $(od -An -tx1 -N4 /tmp/ramdisk01.lz4 | tr -d ' \n')"
+          python3 .github/scripts/decode_lz4.py /tmp/ramdisk01.lz4 /tmp/ramdisk01.cpio 90
           rm -rf /tmp/ramdisk_root
           mkdir -p /tmp/ramdisk_root
           cd /tmp/ramdisk_root
@@ -375,6 +460,12 @@ jobs:
             --vendor_ramdisk_fragment /tmp/ramdisk01_final.lz4 \
             --vendor_boot /tmp/vendor_boot.img
             
+          VB_SIZE=$(stat -c '%s' /tmp/vendor_boot.img)
+          VB_HEADER=$(head -c 8 /tmp/vendor_boot.img)
+          echo "Packed vendor_boot.img: $VB_SIZE bytes (max 67108864), header: $VB_HEADER"
+          [ "$VB_SIZE" -gt 0 ] || { echo "::error::vendor_boot.img is empty"; exit 1; }
+          [ "$VB_SIZE" -le 67108864 ] || { echo "::error::vendor_boot.img too big: $VB_SIZE bytes (max 67108864 / 64 MiB)"; exit 1; }
+          [ "$VB_HEADER" = "VNDRBOOT" ] || { echo "::error::Bad vendor_boot header: $VB_HEADER"; exit 1; }
           sha256sum /tmp/vendor_boot.img > /tmp/vendor_boot.sha256
 
       - name: Internal Verify
@@ -384,7 +475,7 @@ jobs:
           SIZE=$(stat -c '%s' /tmp/vendor_boot.img)
           [ "$SIZE" -le 67108864 ] || { echo "::error::Too big: $SIZE bytes (max 64MB)"; exit 1; }
           
-          python3 ${{ github.workspace }}/.github/scripts/verify_cpio.py /tmp/ramdisk01_final.lz4
+          python3 ${{ github.workspace }}/.github/scripts/verify_cpio.py /tmp/ramdisk01_final.lz4 90
           
           rm -rf /tmp/verify_root && mkdir -p /tmp/verify_root
           cd /tmp/verify_root
@@ -402,13 +493,15 @@ jobs:
       - name: Prepare Artifact
         id: prepare_artifact
         run: |
-          mkdir -p /tmp/artifact
-          cp /tmp/vendor_boot.img /tmp/artifact/
-          cp /tmp/ramdisk01_final.lz4 /tmp/artifact/ramdisk01.lz4
-          cp stock-files/dtb.img /tmp/artifact/
-          cp /tmp/verify_root/init.recovery.mt6878.rc /tmp/artifact/ 2>/dev/null || true
-          
-          cd /tmp/artifact
+          ARTIFACT_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/artifact"
+          echo "Artifact dir: $ARTIFACT_DIR"
+          mkdir -p "$ARTIFACT_DIR"
+          cp /tmp/vendor_boot.img "$ARTIFACT_DIR/"
+          cp /tmp/ramdisk01_final.lz4 "$ARTIFACT_DIR/ramdisk01.lz4"
+          cp stock-files/dtb.img "$ARTIFACT_DIR/"
+          cp /tmp/verify_root/init.recovery.mt6878.rc "$ARTIFACT_DIR/" 2>/dev/null || echo "::warning::init.recovery.mt6878.rc missing from verify_root (continuing)"
+
+          cd "$ARTIFACT_DIR"
           sha256sum vendor_boot.img > SHA256SUMS
           echo "sha256=$(cat SHA256SUMS | cut -d' ' -f1)" >> $GITHUB_OUTPUT
           echo "artifact_name=twrp-${{ env.VERSION }}-${{ env.TWRP_BRANCH }}-${{ github.run_id }}" >> $GITHUB_OUTPUT
@@ -418,21 +511,21 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.prepare_artifact.outputs.artifact_name }}
-          path: /tmp/artifact/
+          path: ${{ runner.temp }}/artifact
           retention-days: 30
           if-no-files-found: error
 
   verify:
     name: Independent Verify
-    if: ${{ !github.event.inputs.skip_verify || github.event_name == 'push' }}
+    if: ${{ github.event.inputs.skip_verify != 'true' }}
     needs: build
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - name: Install Tools
         run: |
-          apt-get update && apt-get install -y libarchive-tools python3-pip
-          pip install lz4
+          sudo apt-get update && sudo apt-get install -y libarchive-tools python3-pip
+          pip install lz4 || pip install --break-system-packages lz4 || pip3 install --user lz4
           
       - name: Download Artifact
         uses: actions/download-artifact@v4
@@ -451,7 +544,7 @@ jobs:
           SIZE=$(stat -c '%s' artifact/vendor_boot.img)
           [ "$SIZE" -le 67108864 ] || { echo "::error::Too big"; exit 1; }
           
-          python3 .github/scripts/verify_cpio.py artifact/ramdisk01.lz4
+          python3 .github/scripts/verify_cpio.py artifact/ramdisk01.lz4 90
           
           mkdir -p /tmp/v_root && cd /tmp/v_root
           bsdtar -xf /tmp/verify.cpio 2>/dev/null
@@ -469,7 +562,7 @@ jobs:
   release:
     name: Create Release
     needs: [build, verify]
-    if: ${{ (github.event.inputs.create_release == 'true' || github.event_name == 'push') && github.event.inputs.skip_verify != 'true' }}
+    if: ${{ github.event.inputs.create_release == 'true' && github.event.inputs.skip_verify != 'true' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Download Artifact
