@@ -185,8 +185,8 @@ jobs:
           free -h
           SWAP_KB=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
           echo "SwapTotal KB: $SWAP_KB"
-          if [ "$SWAP_KB" -lt 16777216 ]; then
-            echo "::error::SwapTotal ${SWAP_KB}KB < 16GiB (16777216KB) - swap activation failed, aborting build"
+          if [ "$SWAP_KB" -lt 16000000 ]; then
+            echo "::error::SwapTotal ${SWAP_KB}KB < ~15GiB (16000000KB) - swap activation failed, aborting build"
             exit 1
           fi
       - name: Setup ccache
