@@ -41,8 +41,8 @@ permissions:
 
 env:
   CCACHE_DIR: /tmp/ccache
-  CCACHE_MAXSIZE: 10G
-  _JAVA_OPTIONS: "-Xmx3g"
+  CCACHE_MAXSIZE: 6G
+  _JAVA_OPTIONS: "-Xmx4g -XX:+UseSerialGC"
   JACK_SERVER_VM_ARGUMENTS: "-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx3g"
 
 jobs:
@@ -250,7 +250,7 @@ jobs:
         working-directory: workspace
         env:
           CCACHE_DIR: /tmp/ccache
-          CCACHE_MAXSIZE: 10G
+          CCACHE_MAXSIZE: 6G
           USE_CCACHE: 1
         run: |
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -260,8 +260,8 @@ jobs:
           echo "Trying lunch target: $LUNCH_TARGET"
           lunch $LUNCH_TARGET
           
-          echo "Starting build with -j2..."
-          mka recoveryimage vendorbootimage -j2
+          echo "Starting build with -j1..."
+          mka vendorbootimage ${{ env.BUILD_PARALLELISM }}
           
           echo "=== Built Images ==="
           find out/ -name "*.img" -exec ls -lh {} \;
@@ -290,7 +290,7 @@ jobs:
 
       - name: Decode LZ4
         run: |
-          python3 .github/scripts/decode_lz4.py /tmp/ramdisk01.lz4 /tmp/ramdisk01.cpio
+          python3 .github/scripts/decode_lz4.py /tmp/ramdisk01.lz4 /tmp/ramdisk01.cpio 90
           rm -rf /tmp/ramdisk_root
           mkdir -p /tmp/ramdisk_root
           cd /tmp/ramdisk_root
