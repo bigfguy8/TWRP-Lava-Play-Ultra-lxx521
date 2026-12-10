@@ -3,11 +3,14 @@
 
 v3.2: Improved error handling, configurable max uncompressed size, returns decoded path.
 """
+import os
 import sys
 import lz4.block
 
-def verify_lz4(lz4file, max_uncompressed=64 * 1024 * 1024, output_path='/tmp/verify.cpio'):
+def verify_lz4(lz4file, max_uncompressed=128 * 1024 * 1024, output_path=None):
     """Verify and extract LZ4 block format to CPIO."""
+    if output_path is None:
+        output_path = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'verify.cpio')
     with open(lz4file, 'rb') as f:
         data = f.read()
 
@@ -66,12 +69,12 @@ def verify_lz4(lz4file, max_uncompressed=64 * 1024 * 1024, output_path='/tmp/ver
     return output_path
 
 
-def parse_limit(value, default_mb=64):
+def parse_limit(value, default_mb=128):
     """Parse max-uncompressed limit.
 
     Values > 1 MiB (1048576) are explicit byte counts (e.g. 94371840);
     smaller values are mebibytes (e.g. 90 -> 94371840 bytes).
-    Default (no argument) is 64 MiB.
+    Default (no argument) is 128 MiB.
     """
     if value is None:
         return default_mb * 1024 * 1024
@@ -88,7 +91,7 @@ if __name__ == '__main__':
 
     lz4file = sys.argv[1]
     limit = parse_limit(sys.argv[2] if len(sys.argv) > 2 else None)
-    output_path = sys.argv[3] if len(sys.argv) > 3 else '/tmp/verify.cpio'
+    output_path = sys.argv[3] if len(sys.argv) > 3 else None
 
     try:
         verify_lz4(lz4file, limit, output_path)
