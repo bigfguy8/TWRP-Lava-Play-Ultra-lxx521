@@ -80,6 +80,33 @@ This push also publishes the previously local-only commit `0660c0c`
 | Stock `sha256sum -c` | OK |
 | Leftover `10G` / `-Xmx3g` / `3GiB` / `recoveryimage` | none |
 
+## SUCCESS run 48598046406 (`decrypt-upgrade`)
+
+First end-to-end successful build (2026-12-10): Build exit code 0,
+Internal Verify PASSED, Independent Verify PASSED, artifact uploaded
+(87,686,418-byte zip, artifact ID 16433544335), zero `##[error]` lines.
+Inputs: `version=v3.2.8-decrypt`, `twrp-14.1`, `enable_tee=true`,
+`tee_activation=false`, `build_parallelism=-j2`, `GOMEMLIMIT=4GiB`.
+
+Local re-verification (artifact downloaded to
+`~/tmp/run_48598046406_artifacts/twrp-v3.2.8-decrypt-twrp-14.1-48598046406/`,
+exact filename preserved, not renamed):
+
+- `vendor_boot.img`: **64,569,344 bytes** (≤ 67,108,864), magic `VNDRBOOT`,
+  header_version 4, page_size 4096, ramdisk_size 64,248,524
+  (= stock ramdisk00 29,095,374 + repacked ramdisk01 35,153,150),
+  cmdline `bootopt=64S3,32N2,64N2 androidboot.selinux=permissive`
+- SHA-256: `523b8cd60baecccb00b1484969bef8014b420ddacc87b1bf4bfaf1c45b75c156`
+  — local `sha256sum -c SHA256SUMS`: **OK** (exit 0)
+- `ramdisk01.lz4`: 35,153,150 bytes, LZ4 legacy magic `02214c18`
+  (CI decoded original ramdisk: 73,417,216 bytes / 3454 files;
+  repacked with TEE injection: 77,481,472 bytes)
+- `dtb.img`: 310,953 bytes (stock, unchanged)
+
+Physical device testing (FBE decryption, touch, storage, ADB,
+boot/reboot) remains **PENDING** — artifact integrity is verified,
+device behavior is not. No `fastboot boot`/`flash` attempted.
+
 ## Next run
 
 Dispatch `Build TWRP (Verify-First)` on **`main`** with:
