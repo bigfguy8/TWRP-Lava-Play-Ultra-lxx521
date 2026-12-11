@@ -560,7 +560,7 @@ jobs:
               echo "Decryption: prepdecrypt.sh + init.recovery.trustkernel.rc installed"
               touch "$RAMDISK/init.recovery.mt6878.rc"
               grep -q 'import /init.recovery.trustkernel.rc' "$RAMDISK/init.recovery.mt6878.rc" || echo 'import /init.recovery.trustkernel.rc' >> "$RAMDISK/init.recovery.mt6878.rc"
-              grep -q 'regulator-vibrator' "$RAMDISK/init.recovery.mt6878.rc" || printf '\\non boot\\n    insmod /vendor/lib/modules/regulator-vibrator.ko\\n' >> "$RAMDISK/init.recovery.mt6878.rc"
+              grep -q 'regulator-vibrator' "$RAMDISK/init.recovery.mt6878.rc" || { echo '' >> "$RAMDISK/init.recovery.mt6878.rc"; echo 'on boot' >> "$RAMDISK/init.recovery.mt6878.rc"; echo '    insmod /vendor/lib/modules/regulator-vibrator.ko' >> "$RAMDISK/init.recovery.mt6878.rc"; }
             else
               echo "::warning::prepdecrypt files missing in recovery/root (continuing without decryption upgrade)"
             fi
