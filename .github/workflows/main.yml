@@ -558,8 +558,9 @@ jobs:
               install -m 0755 ${{ github.workspace }}/recovery/root/system/bin/prepdecrypt.sh $RAMDISK/system/bin/prepdecrypt.sh
               install -m 0644 ${{ github.workspace }}/recovery/root/init.recovery.trustkernel.rc $RAMDISK/init.recovery.trustkernel.rc
               echo "Decryption: prepdecrypt.sh + init.recovery.trustkernel.rc installed"
-              grep -q 'import /init.recovery.trustkernel.rc' \/init.recovery.mt6878.rc || echo 'import /init.recovery.trustkernel.rc' >> \/init.recovery.mt6878.rc
-              grep -q 'regulator-vibrator' \/init.recovery.mt6878.rc || printf '\\non boot\\n    insmod /vendor/lib/modules/regulator-vibrator.ko\\n' >> \/init.recovery.mt6878.rc
+              touch "$RAMDISK/init.recovery.mt6878.rc"
+              grep -q 'import /init.recovery.trustkernel.rc' "$RAMDISK/init.recovery.mt6878.rc" || echo 'import /init.recovery.trustkernel.rc' >> "$RAMDISK/init.recovery.mt6878.rc"
+              grep -q 'regulator-vibrator' "$RAMDISK/init.recovery.mt6878.rc" || printf '\\non boot\\n    insmod /vendor/lib/modules/regulator-vibrator.ko\\n' >> "$RAMDISK/init.recovery.mt6878.rc"
             else
               echo "::warning::prepdecrypt files missing in recovery/root (continuing without decryption upgrade)"
             fi
