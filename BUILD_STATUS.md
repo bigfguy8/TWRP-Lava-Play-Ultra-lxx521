@@ -1,10 +1,10 @@
 # BUILD_STATUS
 
 - Device: LAVA LXX521 (MT6878), serial `SPLUKI25IB005691`, active slot `_a`, `vendor_boot_a` limit 67108864 bytes, `VNDRBOOT` header v4
-- Latest run: #126 (48810038878, tag `v3.2.11-decrypt`, `6718cb0`) — **in_progress** at last check 2026-12-11; no artifact gate/download/flash yet
-- Latest verified artifact: run #125 `vendor_boot.img`, 64569344 bytes, SHA256 `b623e246c944bfa7e5af8d6e96df327d3b6f31855285ec983f76e32152bfc61c`, `sha256sum -c` exit 0 — **superseded** (malformed vibrator rc line, see below); kept at `%TEMP%\run_48790959494_artifacts\`
+- Latest run: #126 (48810038878, tag `v3.2.11-decrypt`, `6718cb0`) — **completed success** (1h10m45s); artifact downloaded once to `%TEMP%\run_48810038878_artifacts\`, zip digest matches API
+- Latest verified artifact: run #126 `vendor_boot.img`, 64569344 bytes (limit 67108864), `VNDRBOOT` v4, SHA256 `04f8f0f5f45096829249b5965db2254be4f763b54f3cad24f41db94024caca08`, `sha256sum -c` exit 0; shipped rc verified (import + real-newline vibrator insmod). Supersedes #125 (`b623e246...`, malformed vibrator line)
 - Backup gate: PASS — `D:\lxx521_output\lxx521_stock_preflash_backup\` all hashes OK, sizes/magics correct (`VNDRBOOT`/`AVB0`), read-only intact
-- Physical testing on LAVA LXX521: PENDING (no device attached at last check; #125 not flashed, #126 not complete)
+- Physical testing on LAVA LXX521: IN PROGRESS — #126 flashed to `vendor_boot_a` once (Writing OKAY, exit 0; `unlocked: yes`, slot `a`) and `reboot recovery` OKAY on 2026-12-11. ADB shell evidence (single pass, exit 0): `teed` + KeyMint 3.0 running (`/dev/tkcore_admin` present, `tkcore`/`tkcore_drv`/`regulator_vibrator` modules Live); `/data` f2fs rw mounted with `data_ce` + `/data/user/0` mounted (CE unlocked — decrypt working); date `Fri Dec 11 22:59:20 IST 2026`, timezone `Asia/Kolkata`. Still operator-confirm: Internal Storage UI size + physical vibration (`timed_output` absent, leds vibrator glob permission-denied to shell). Note running teed uses `/data/vendor/t6` datapath/logpath (no `/tmp/vendor/t6/log/tkcore.log`). GitHub Release `v3.2.11-decrypt` created (twrp-v3.2.11-decrypt-vendor_boot.img + vendor_boot.img.sha256 attached; tag commit `6718cb0` untouched)
 - Safety: gated `vendor_boot_a` fastboot flash only; never `vbmeta*`, never `mtk.py w`, never `dd`, never `fastboot flashing unlock`; no automatic GitHub Release (`create_release=false`, `tee_activation=false`)
 
 ## Update 2026-12-11 (runs #123-#126)
@@ -17,6 +17,6 @@
   - DEFECT FOUND in shipped `init.recovery.mt6878.rc` line 16: literal `\n` text (printf double-escape in YAML literal block) — vibrator `insmod` line malformed, vibration fix ineffective in #125. Decrypt import line 15 is clean.
   - Firmware rollback backup re-verified: all 4 images OK (`sha256sum -c` exit 0). No device attached (adb/fastboot empty) — NOT flashed.
 - Fix `6718cb0`: vibrator rc block now emitted with plain `echo` appends (real newlines, idempotent; bash-proved, zero literal `\n`).
-- Run #126 (48810038878, tag v3.2.11-decrypt, `6718cb0`): in_progress at last check (2026-12-11T15:08Z). Defaults: tee_activation=false, create_release=false. Do not flash until completed+success, then re-run artifact gates.
+- Run #126 (48810038878, tag v3.2.11-decrypt, `6718cb0`): SUCCESS (1h10m45s). Artifact verified (zip digest `0d5d17e5...`, vendor_boot SHA256 `04f8f0f5...`, sha256sum exit 0; shipped rc import + real-newline on boot/insmod correct). Backup gate PASS; flashed once to `vendor_boot_a` (OKAY/exit 0) + `reboot recovery` OKAY; ADB shell check not reached on single attempt (device not found). No release yet. Defaults: tee_activation=false, create_release=false.
 - Repo audit 2026-12-11: no untracked/temp files in tree; `test_scripts.sh` kept (active round-trip test for `.github/scripts/`, `bash -n` clean). Docs cleaned: README/TESTING no longer instruct `mtk.py w` (fastboot `vendor_boot_a` only, rollback = stock backup); `.gitignore` deduped + temp/OS/editor patterns added.
 - Physical testing on LAVA LXX521: PENDING — flash #126 artifact (gated: backup verify, unlocked=yes, current-slot=a, single `fastboot flash vendor_boot_a`) when device is in fastboot, then test decrypt (Internal Storage >0), vibration, timezone.
