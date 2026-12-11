@@ -8,6 +8,17 @@
 
 ---
 
+## ✅ Latest Verified Build (CI + local hash check)
+
+- **Run:** [48598046406](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/runs/48598046406) on `decrypt-upgrade` (2026-12-10) — **Build exit code 0, Internal Verify PASSED, Independent Verify PASSED**
+- **Version:** `v3.2.8-decrypt` (`twrp-14.1`), `enable_tee=true`, `tee_activation=false`, `build_parallelism=-j2`
+- **`vendor_boot.img`:** 64,569,344 bytes (≤ 67,108,864 / 64 MiB), `VNDRBOOT` magic, header v4, page size 4096. SHA-256: `523b8cd60baecccb00b1484969bef8014b420ddacc87b1bf4bfaf1c45b75c156` (`sha256sum -c` passes locally and in CI)
+- **Ramdisk:** decoded 73,417,216 bytes / 3454 files → repacked 77,481,472 bytes with TEE injection; `dtb.img` is the unchanged stock blob
+- **Recorded in:** [`BUILD_STATUS.md`](BUILD_STATUS.md)
+- ⚠️ **Physical LAVA LXX521 testing is still pending** — FBE decryption, touch, internal storage, and boot/reboot have not yet been verified on hardware. CI hash/header checks passing does not by itself prove the image boots. Keep your stock `vendor_boot_a.img` backup before any `fastboot boot` test, and do not flash until device-tested.
+
+---
+
 ## ⚠️ Critical Warning
 
 **This is an unofficial recovery. Proceed at your own risk.**
@@ -54,7 +65,7 @@ The build is driven by `.github/workflows/main.yml` with the following options:
 - **`enable_tee`** — Inject TEE files (TrustKernel TEE binaries/libraries). Default: `true`.
 - **`tee_activation`** — Replace `init.recovery` with TEE-active version. Requires `enable_tee=true`. Default: `false` (Safer).
 - **`twrp_branch`** — TWRP manifest branch. Options: `twrp-12.1`, `twrp-14`, `twrp-14.1`. Default: `twrp-14.1`.
-- **`create_release`** — Automatically create a GitHub release after a successful build.
+- **`create_release`** — Create a GitHub release after successful build + independent verify. Default: `false` (no automatic release; tag pushes do not create releases).
 
 ---
 
@@ -71,20 +82,17 @@ python mtk.py w vendor_boot_a twrp_lxx521_<VERSION>.img
 python mtk.py reset
 ```
 
-### 🛠️ Workflow Improvements (Production-Ready)
+### 🛠️ Workflow (Verify-First, memory-safe CI)
 
-The GitHub Actions workflow `.github/workflows/main.yml` has been updated for production readiness:
+The GitHub Actions workflow `.github/workflows/main.yml` builds with a verify-first pipeline:
 
-- **✅ Removed all `sudo` commands** — GitHub Actions runners execute as root; `sudo` was causing failures
-- **⏱️ Reduced timeout** from 360 to 240 minutes — more appropriate for TWRP builds
-- **✅ All artifact steps verified** — ccache, lunch, mka, verify, and release pipeline intact
-- **🔒 Security hardened** — no sudo_required steps; safer for CI/CD pipelines
-- **💾 Optimized disk cleanup** — removes caches and unnecessary packages to free space
-- **📦 Improved dependency installation** — streamlined package list
-- **✅ Independent verify step** — separate job validates build artifacts
-- **✅ Build caching with ccache** — persistent ccache across builds
+- **🔒 Independent verify job** — separate runner re-checks `SHA256SUMS`, `VNDRBOOT` header v4, size ≤ 64 MiB, CPIO integrity, and TEE binaries
+- **🧠 Memory-safe Soong build** — 8 GiB swap, `GOMEMLIMIT=4GiB`, `GOMAXPROCS=2`, `GOGC=20`, Java `-Xmx4g`, `CCACHE_MAXSIZE=6G`, configurable parallelism (default `-j1`), SIGTERM trap diagnostics
+- **🔁 Resilient sync** — repo sync retries transient googlesource HTTP 503s
+- **💾 Disk management** — disposable runner caches removed to free space for the build tree
+- **✅ Config export** — downstream jobs receive real `version`/`enable_tee`/`tee_activation` values via step outputs
 
-See the [GitHub Actions workflow](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml) for full details.
+See [BUILD_STATUS.md](BUILD_STATUS.md) for recorded run history and the [GitHub Actions workflow](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/actions/workflows/main.yml) for full details.
 
 ---
 
