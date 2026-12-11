@@ -24,7 +24,7 @@ The build supports three TEE configuration modes:
 
 | Mode | Description | Use Case |
 |------|-------------|----------|
-| **Safe** | TEE services injected without `.disabled` init rc files. Decryption works via stock init.recovery. | Default for most users who want decryption + basic TEE services. |
+| **Safe** | TEE files injected; `prepdecrypt.sh` runs before `Decrypt_Data()` and starts the disabled TrustKernel services (tmpfs `t6` datapath). Stock duplicate TEE rc files are skipped so they cannot win. | Default. Decryption target; physical test pending (see Build status). |
 | **TEE Active** | Custom `init.recovery.mt6878.rc.tee` replaces the standard init. TEE services are activated. | Advanced users requiring TEE-specific features; **can bootloop if incompatible**. |
 | **No TEE** | No TEE files or binaries injected. Stock recovery behavior without TrustKernel TEE. | Users who do not need TEE and want the simplest, most stable build. |
 
@@ -58,21 +58,18 @@ The build is driven by `.github/workflows/main.yml`:
 4. Flash the recovery:
 
 ```bash
-# Method A: mtkclient (recommended)
-python mtk.py w vendor_boot_a twrp_lxx521_<VERSION>.img
-python mtk.py reset
-
-# Method B: fastboot
+# Gated fastboot flash — active slot _a shown; use the active slot.
+# Verify first: size <= 67108864 bytes, magic VNDRBOOT header v4,
+# and sha256sum -c SHA256SUMS exits 0.
 fastboot flash vendor_boot_a twrp_lxx521_<VERSION>.img
 fastboot reboot recovery
 
-# Method C: SP Flash Tool
-# 1. Open SPFlashToolV6.exe as admin
-# 2. Choose -> MT6878_Android_scatter.xml
-# 3. Set vendor_boot_a -> twrp_lxx521_<VERSION>.img
-# 4. Tick ONLY vendor_boot_a -> Download
-# 5. Phone OFF -> Vol+ + Vol- -> USB
+# Rollback to stock (verified read-only backup):
+fastboot flash vendor_boot_a <stock-vendor_boot_a.img>
 ```
+
+Never flash `vbmeta*`, `preloader`, `nvram`, `nvdata`, `modem`, or
+`persist`. Never use `mtk.py w` or `dd` to block devices.
 
 ---
 
@@ -121,14 +118,14 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## Build & verification status
 
-- Branch `decrypt-upgrade`, build `v3.2.2-decrypt`, inputs: `enable_tee=true`, `tee_activation=false`, `create_release=false` (no automatic GitHub Release).
+- Branch `decrypt-upgrade`, build `v3.2.11-decrypt` (tag) / run #126 (`48810038878`, `6718cb0`), inputs: `enable_tee=true`, `tee_activation=false`, `create_release=false` (no automatic GitHub Release). Run #125 (`v3.2.10-decrypt`) verified clean but shipped a malformed vibrator rc line; superseded by #126. See `BUILD_STATUS.md`.
 - Device: LAVA LXX521 (MT6878), active slot `_a` (verify with `fastboot getvar current-slot` / `adb shell getprop ro.boot.slot_suffix`), target partition `vendor_boot_a` = 67,108,864 bytes (64 MiB), boot image Header v4 (`VNDRBOOT`).
 - CI checks are **single non-polling inspections** (rate limit once, run once, jobs once) — never loop/sleep-poll GitHub Actions.
 - **Physical device testing is still PENDING.** A green CI build only proves the image packs; boot/decrypt must be verified on hardware (see TESTING.md).
 
 ## Safe device-testing rules
 
-- **Stock backups (0444 rule):** before any write, save stock `vendor_boot_<slot>` plus `vbmeta*` to `~/stock_backups_0444` (chmod 0444, read-only) and `/sdcard/Download/lxx521_stock_backups`; record SHA256 checksums; never overwrite or delete them.
-- **RAM-only first:** `fastboot boot vendor_boot.img` (after `adb reboot bootloader`) — never `fastboot flash` as a first test, never `dd` to block devices.
-- **Gating:** stop if battery/artifact/header/SHA256 checks fail, the bootloader is locked (`ro.boot.flash.locked=1` / boot rejected), or Internal Storage shows 0MB. Never run `fastboot flashing unlock` unless explicitly authorized (it wipes userdata).
-- Only flash `vendor_boot_<active-slot>` after a successful RAM boot; never flash `preloader`, `nvram`, `nvdata`, `modem`, `persist`.
+- **Stock backups (0444 rule):** before any write, save stock `vendor_boot_<slot>` plus `vbmeta*` read-only (0444) with SHA256SUMS verified (`sha256sum -c` exit 0) — e.g. `D:\lxx521_output\lxx521_stock_preflash_backup\` on the Windows host, plus `~/stock_backups_0444` / `/sdcard/Download/lxx521_stock_backups` where present; never overwrite or delete them.
+- **RAM boot unavailable:** `fastboot boot` is rejected by this LK bootloader (`Booting FAILED (remote: 'unknown command')`, tested) — do not rely on it. Use the gated direct flash above; never `dd` to block devices, never `mtk.py w`.
+- **Gating:** stop if battery/artifact/header/SHA256 checks fail, the bootloader is locked (`fastboot getvar unlocked` is not `unlocked: yes`), the active slot is unexpected, or Internal Storage shows 0MB after flashing. Never run `fastboot flashing unlock` unless explicitly authorized (it wipes userdata).
+- Only flash `vendor_boot_<active-slot>` after backup + artifact gates pass; never flash `vbmeta*`, `preloader`, `nvram`, `nvdata`, `modem`, `persist`.

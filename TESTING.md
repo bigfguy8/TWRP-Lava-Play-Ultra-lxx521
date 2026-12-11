@@ -1,22 +1,23 @@
 # TWRP Testing Guide - Lava Play Ultra 5G (lxx521)
 
-## Latest Release
+## Latest Build
 
-- **v3.2.0+** (FBE Decryption + TEE-Active): [Releases](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases)
+- **v3.2.11-decrypt** (tag) / run #126: see `BUILD_STATUS.md` for verified status. Physical decrypt / vibration / timezone testing pending.
 - v3.0 (TEE-active, community test): [v3.0-lxx521](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases/tag/v3.0-lxx521)
 - v1.6.1-safe (guaranteed boot, no TEE): [v1.6.1-safe-lxx521](https://github.com/bigfguy8/TWRP-Lava-Play-Ultra-lxx521/releases/tag/v1.6.1-safe-lxx521)
 
-## Before Flashing
+## Before Flashing (gates — stop if any fail)
 
 1. Battery >= 70%
-2. Backup stock `vendor_boot.img` - **SHA256: `4242b5600d5d...`**
-3. Backup stock `vbmeta*.img`
-4. Have mtkclient or SP Flash Tool ready for recovery
+2. Stock backup verified read-only: `vendor_boot_<slot>` (stock SHA256 prefix `4242b560...`) + `vbmeta*`, `sha256sum -c SHA256SUMS` exit 0
+3. Artifact verified: size <= 67108864 bytes, magic `VNDRBOOT` header v4, `sha256sum -c SHA256SUMS` exit 0
+4. Device in fastboot: `unlocked: yes`, `current-slot: a`
 
-## Flash
+## Flash (gated, fastboot only)
 
-- `mtk w vendor_boot_a twrp_lxx521_v3.2.0.img` -> `mtk reset`
-- Do **NOT** flash to recovery partition.
+- `fastboot flash vendor_boot_a <verified-vendor_boot.img>` -> `fastboot reboot recovery`
+- Active slot `_a` shown; use the active slot. Never flash `vbmeta*`. Never use `mtk.py w` or `dd` to block devices.
+- Do **NOT** flash to a `recovery` partition (recovery lives in `vendor_boot` on this device).
 
 ## Post-Flash Test Matrix
 
@@ -30,6 +31,8 @@
 | 6 | ADB sideload | `adb sideload` works | Not supported |
 | 7 | OTG mount | USB stick accessible | Storage init missing |
 | 8 | Reboot to system | Boots back to Android | Bootchain broken |
+| 9 | Vibration / haptics | Vibrate on tap/action | No `/sys/class/leds/*vibrator*` or timed_output node; check modules |
+| 10 | Timezone / clock | Correct local time (`date`, `persist.sys.timezone`) | Clock/timezone wrong; check after decrypt |
 
 ## The Key TEE Test
 
@@ -60,11 +63,12 @@ getprop | grep keymint
 getprop | grep gatekeeper
 ```
 
-## Recovery if Fail
+## Recovery if Fail (rollback to stock)
 
 ```bash
-mtk w vendor_boot_a vendor_boot_stock.img
-mtk reset
+# Verified read-only stock backup:
+fastboot flash vendor_boot_a <stock-vendor_boot_a.img>
+# Then reboot to system / recovery as needed.
 ```
 
 ## Report Issues
