@@ -260,6 +260,28 @@ jobs:
           echo "external/guava restored"
           grep -m1 'name: "guava"' external/guava/Android.bp
 
+      - name: Apply prepdecrypt partitionmanager patch
+        working-directory: workspace
+        run: |
+          set -e
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path("bootable/recovery/partitionmanager.cpp")
+          t = p.read_text(encoding="utf-8", errors="ignore")
+          if "prepdecrypt.sh" in t:
+              print("prepdecrypt hook already present, skipping")
+              sys.exit(0)
+          marker = "DataManager::SetValue(TW_IS_ENCRYPTED, 1);"
+          if marker not in t:
+              print("::error::TW_IS_ENCRYPTED marker not found in partitionmanager.cpp", file=sys.stderr)
+              sys.exit(1)
+          hook = marker + "\n\t\tTWFunc::check_and_run_script(\"/system/bin/prepdecrypt.sh\", \"prepare decryption\");"
+          t = t.replace(marker, hook, 1)
+          p.write_text(t, encoding="utf-8")
+          print("prepdecrypt hook inserted into partitionmanager.cpp")
+          PYEOF
+          grep -n "prepdecrypt" bootable/recovery/partitionmanager.cpp
+
       - name: Clone Device Tree & Kernel
         working-directory: workspace
         run: |
@@ -502,6 +524,9 @@ jobs:
           else
             for rc_file in $TEE/etc-init/*.rc; do
               [ -f "$rc_file" ] || continue
+              case "$(basename "$rc_file")" in
+                trustkernel.rc|android.hardware.security.keymint@3.0-service.trustkernel.rc|android.hardware.gatekeeper-service.trustkernel.rc) echo "Skipping duplicate service rc (prepdecrypt rc wins): $(basename "$rc_file")"; continue ;;
+              esac
               cp "$rc_file" "$RAMDISK/vendor/etc/init/$(basename "$rc_file")"
             done
             for xml_file in $TEE/etc-vintf/*.xml; do
@@ -533,6 +558,8 @@ jobs:
               install -m 0755 ${{ github.workspace }}/recovery/root/system/bin/prepdecrypt.sh $RAMDISK/system/bin/prepdecrypt.sh
               install -m 0644 ${{ github.workspace }}/recovery/root/init.recovery.trustkernel.rc $RAMDISK/init.recovery.trustkernel.rc
               echo "Decryption: prepdecrypt.sh + init.recovery.trustkernel.rc installed"
+              grep -q 'import /init.recovery.trustkernel.rc' \/init.recovery.mt6878.rc || echo 'import /init.recovery.trustkernel.rc' >> \/init.recovery.mt6878.rc
+              grep -q 'regulator-vibrator' \/init.recovery.mt6878.rc || printf '\\non boot\\n    insmod /vendor/lib/modules/regulator-vibrator.ko\\n' >> \/init.recovery.mt6878.rc
             else
               echo "::warning::prepdecrypt files missing in recovery/root (continuing without decryption upgrade)"
             fi
@@ -594,6 +621,10 @@ jobs:
           MIN_RAMDISK_FILES=1000
           FILE_COUNT=$(find /tmp/verify_root -type f | wc -l)
           [ "$FILE_COUNT" -ge "$MIN_RAMDISK_FILES" ] || { echo "::error::Too few files: $FILE_COUNT (min $MIN_RAMDISK_FILES)"; exit 1; }
+          test -f /tmp/verify_root/system/bin/prepdecrypt.sh || { echo "::error::prepdecrypt.sh missing in ramdisk"; exit 1; }
+          test -f /tmp/verify_root/init.recovery.trustkernel.rc || { echo "::error::init.recovery.trustkernel.rc missing in ramdisk"; exit 1; }
+          if [ -e /tmp/verify_root/vendor/etc/init/trustkernel.rc ]; then echo "::error::duplicate stock trustkernel.rc present in ramdisk"; exit 1; fi
+          grep -q 'import /init.recovery.trustkernel.rc' /tmp/verify_root/init.recovery.mt6878.rc || { echo "::error::trustkernel rc not imported by init.recovery.mt6878.rc"; exit 1; }
           
           if [ "${{ env.ENABLE_TEE }}" = "true" ]; then
             TEE_BINS=$(find /tmp/verify_root/vendor/bin -name "teed" -o -name "tee_check_keybox" | wc -l)
